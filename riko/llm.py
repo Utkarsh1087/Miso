@@ -171,7 +171,7 @@ def execute_tool(tool_name: str, args_dict: dict) -> str:
     print(f"[action] {tool_name}: {args_dict}")
     if tool_name == "play_youtube":
         q = args_dict.get("query", "popular anime music")
-        res = tools.detect_and_play_music(f"play {q} on youtube")
+        res = tools.play_youtube_video(q)
         return f"Successfully opened and started playing '{res or q}' on YouTube on senpai's PC."
     elif tool_name == "open_application":
         t = args_dict.get("target", "")
@@ -288,11 +288,6 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
 
     music_vibe = None
     music_context = ""
-    if not mem_action and not media_action:
-        music_vibe = tools.detect_and_play_music(user_text)
-        if music_vibe:
-            print(f"[action] Music: {music_vibe}")
-            music_context = f"\n[System Event: You just searched and started playing {music_vibe} on senpai's computer. Playfully confirm that you put it on for them in 1 short sentence!]"
 
     app_opened = None
     app_context = ""
@@ -434,28 +429,15 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                 )
                 answer = res.choices[0].message.content
             else:
-                words = user_text.lower().strip().split()
-                is_potential_action = any(
-                    w in user_text.lower() for w in [
-                        "play", "open", "launch", "start", "search", "google", "look up",
-                        "find", "volume", "mute", "pause", "resume", "skip", "next",
-                        "lock", "screenshot", "remember", "forget", "screen",
-                        "camera", "webcam", "look at me", "see me", "how do i look",
-                        "weather", "who", "when", "how", "what is", "tell me about",
-                        "watch", "listen", "put on", "stream", "tune", "song", "music", "video"
-                    ]
-                )
-                should_provide_tools = is_potential_action or len(words) >= 4
-
                 messages = [{"role": "system", "content": effective_system_prompt}] + context_window
-                tool_kwargs = {"tools": FUNCTION_TOOLS, "tool_choice": "auto"} if should_provide_tools else {}
                 res = client.chat.completions.create(
                     model=cfg["model"],
                     messages=messages,
-                    **tool_kwargs
+                    tools=FUNCTION_TOOLS,
+                    tool_choice="auto",
                 )
                 msg = res.choices[0].message
-                if should_provide_tools and msg.tool_calls:
+                if msg.tool_calls:
                     messages.append(msg)
                     for tc in msg.tool_calls:
                         args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
@@ -549,26 +531,12 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                 )
                 answer = chat_completion.choices[0].message.content
         else:
-            # ── TIER 2: LLM FUNCTION CALLING FALLBACK ──
-            # Noise & Vague Word Guard: Do not offer tools for short 1-3 word non-action inputs (e.g. "Hello", "You")
-            words = user_text.lower().strip().split()
-            is_potential_action = any(
-                w in user_text.lower() for w in [
-                    "play", "open", "launch", "start", "search", "google", "look up",
-                    "find", "volume", "mute", "pause", "resume", "skip", "next",
-                    "lock", "screenshot", "remember", "forget", "screen",
-                    "weather", "who", "when", "how", "what is", "tell me about",
-                    "watch", "listen", "put on", "stream", "tune", "song", "music", "video"
-                ]
-            )
-            should_provide_tools = is_potential_action or len(words) >= 4
-
+            # ── TIER 2: NATIVE LLM FUNCTION CALLING ──
             messages = [{"role": "system", "content": effective_system_prompt}]
             messages.extend(context_window)
 
             model_name = os.getenv("GROQ_MODEL", cfg.get("groq_model", "openai/gpt-oss-120b"))
             
-            tool_kwargs = {"tools": FUNCTION_TOOLS, "tool_choice": "auto"} if should_provide_tools else {}
             try:
                 chat_completion = groq_client.chat.completions.create(
                     model=model_name,
@@ -576,7 +544,8 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                     max_tokens=450,
                     presence_penalty=0.35,
                     frequency_penalty=0.25,
-                    **tool_kwargs
+                    tools=FUNCTION_TOOLS,
+                    tool_choice="auto",
                 )
                 msg = chat_completion.choices[0].message
             except Exception as e:

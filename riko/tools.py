@@ -5,6 +5,7 @@ import io
 import re
 import subprocess
 import urllib.parse
+import urllib.request
 from typing import Optional
 
 try:
@@ -296,23 +297,38 @@ def detect_and_play_music(text: str) -> Optional[str]:
             label = "fun upbeat anime music" if "fun" in t else "chill anime lofi beats"
             search_term = "fun upbeat anime songs" if "fun" in t else "lofi hip hop chill beats to study and relax to"
 
-    # Try direct YouTube search via DuckDuckGo
+    # Try direct YouTube video search via direct YouTube query
     direct_url = None
     try:
-        from ddgs import DDGS
-        with DDGS() as ddgs:
-            results = list(ddgs.text(f"site:youtube.com watch {search_term}", max_results=1))
-            if results and results[0].get("href"):
-                href = results[0]["href"]
-                if "youtube.com/watch" in href or "youtu.be" in href or "youtube.com/playlist" in href:
-                    direct_url = href
-                    if results[0].get("title"):
-                        raw_title = results[0]["title"]
-                        # Clean aggregated/concatenated title soup from DuckDuckGo
-                        clean_title = re.split(r"\s*-\s*YouTube\b|\s*\|\s*YouTube\b", raw_title, flags=re.IGNORECASE)[0].strip()
-                        label = clean_title if clean_title and len(clean_title) < 60 else label
+        search_req = urllib.request.Request(
+            f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(search_term)}",
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        )
+        with urllib.request.urlopen(search_req, timeout=3.0) as resp:
+            html = resp.read().decode("utf-8", errors="ignore")
+            matches = re.findall(r'/watch\?v=([a-zA-Z0-9_-]{11})', html)
+            vids = list(dict.fromkeys(matches))
+            if vids:
+                direct_url = f"https://www.youtube.com/watch?v={vids[0]}&autoplay=1"
     except Exception as e:
-        print(f"[tools] direct youtube lookup note: {e}")
+        print(f"[tools] direct youtube resolver note: {e}")
+
+    # Fallback to DuckDuckGo search if direct failed
+    if not direct_url:
+        try:
+            from ddgs import DDGS
+            with DDGS() as ddgs:
+                results = list(ddgs.text(f"site:youtube.com watch {search_term}", max_results=1))
+                if results and results[0].get("href"):
+                    href = results[0]["href"]
+                    if "youtube.com/watch" in href or "youtu.be" in href or "youtube.com/playlist" in href:
+                        direct_url = href
+                        if results[0].get("title"):
+                            raw_title = results[0]["title"]
+                            clean_title = re.split(r"\s*-\s*YouTube\b|\s*\|\s*YouTube\b", raw_title, flags=re.IGNORECASE)[0].strip()
+                            label = clean_title if clean_title and len(clean_title) < 60 else label
+        except Exception as e:
+            print(f"[tools] direct youtube ddgs fallback note: {e}")
 
     # Fallback to direct YouTube search query page
     if not direct_url:
@@ -326,6 +342,39 @@ def detect_and_play_music(text: str) -> Optional[str]:
     except Exception as e:
         print(f"[tools] failed to play music: {e}")
         return None
+
+
+def play_youtube_video(query: str) -> str:
+    """Directly resolves and plays the top YouTube video for the given search query."""
+    clean_q = (query or "").strip()
+    if not clean_q:
+        clean_q = "popular anime lofi music"
+
+    direct_url = None
+    try:
+        search_req = urllib.request.Request(
+            f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(clean_q)}",
+            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+        )
+        with urllib.request.urlopen(search_req, timeout=3.5) as resp:
+            html = resp.read().decode("utf-8", errors="ignore")
+            matches = re.findall(r'/watch\?v=([a-zA-Z0-9_-]{11})', html)
+            vids = list(dict.fromkeys(matches))
+            if vids:
+                direct_url = f"https://www.youtube.com/watch?v={vids[0]}&autoplay=1"
+    except Exception as e:
+        print(f"[tools] direct youtube resolver note: {e}")
+
+    if not direct_url:
+        direct_url = f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(clean_q)}"
+
+    try:
+        import webbrowser
+        webbrowser.open(direct_url)
+        return clean_q
+    except Exception as e:
+        print(f"[tools] failed to open browser for {clean_q}: {e}")
+        return clean_q
 
 
 def search_web(query: str, max_results: int = 3) -> str:

@@ -18,6 +18,8 @@ __pycache__/
 # Runtime files & media cache
 chat_history.json
 alarms.json
+.session_state.json
+episodes.json
 client/audio/*.wav
 !client/audio/.gitkeep
 screenshots/*.png
