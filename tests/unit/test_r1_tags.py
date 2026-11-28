@@ -242,6 +242,11 @@ class TestR1Tags(unittest.TestCase):
         parsed = tags.parse_reply_tags(ans)
         self.assertGreaterEqual(len(parsed.clean_text), 4)
 
+    def test_deduplicate_repeated_block_halves(self):
+        repeated = "[flustered:2] Wow... you surprised me! What is the issue? Wow... you surprised me! What is the issue?"
+        parsed = tags.parse_reply_tags(repeated)
+        self.assertEqual(parsed.clean_text, "Wow... you surprised me! What is the issue?")
+
     def test_config_and_memory_prompts_and_fish_preserved(self):
         cfg = yaml.safe_load((ROOT / "character_config.yaml").read_text(encoding="utf-8"))
         self.assertIn("[emotion:intensity]", cfg["system_prompt"])

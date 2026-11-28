@@ -84,8 +84,11 @@ def main():
     )
 
     # Proactive startup greeting with temporal awareness, mood & robust persona fallback
+    startup_done = threading.Event()
+
     def trigger_startup_greeting():
         try:
+            heartbeat.set_busy(True)
             temporal_ctx, mood = memory.get_temporal_context()
             prompt = (
                 f"[{temporal_ctx} "
@@ -123,10 +126,21 @@ def main():
             else:
                 wav_path = tts.speak(clean_answer, cfg)
                 viewer.play(wav_path, emotion=emotion, intensity=intensity, gesture=gesture, text=clean_answer)
+
+            # Ensure physical audio has completely stopped playing + acoustic room reverb has decayed
+            while viewer.is_playing() or viewer.time_since_speech() < 1.2:
+                time.sleep(0.05)
         except Exception as e:
             pass
+        finally:
+            startup_done.set()
+            heartbeat.set_busy(False)
 
     threading.Thread(target=trigger_startup_greeting, daemon=True).start()
+
+    # Ensure startup greeting has fully synthesized and played before microphone opens
+    startup_done.wait(timeout=15.0)
+    time.sleep(0.3)
 
     while True:
         try:

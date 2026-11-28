@@ -102,6 +102,26 @@ def start(cfg):
                 from riko import tools
 
                 try:
+                    # Collect ambient environmental signals
+                    ambient_notes = []
+                    try:
+                        from riko import home_lighting
+                        if hour >= 19 and "OFF" in home_lighting.get_light_status():
+                            ambient_notes.append("It is evening and his room lighting is currently OFF. You can tease him about coding in the dark or offer to turn it on.")
+                    except Exception:
+                        pass
+
+                    try:
+                        from riko import google_services
+                        if google_services.is_available():
+                            cal_summary = google_services.get_upcoming_events(days=1)
+                            if "No events scheduled" not in cal_summary and "Error" not in cal_summary:
+                                ambient_notes.append(f"Upcoming schedule today: {cal_summary[:120]}")
+                    except Exception:
+                        pass
+
+                    ambient_ctx = ("\n[Ambient Context: " + "; ".join(ambient_notes) + "]") if ambient_notes else ""
+
                     use_screen_vision = cfg.get("proactive_vision", True) and (roll < 0.75)
                     screen_b64 = tools.capture_screen_base64() if use_screen_vision else None
 
@@ -109,14 +129,14 @@ def start(cfg):
 
                     if screen_b64:
                         prompt = (
-                            f"[System Event: Senpai has been working quietly. Your current mood is '{_current_mood}' ({mood_desc}). "
+                            f"[System Event: Senpai has been working quietly. Your current mood is '{_current_mood}' ({mood_desc}).{ambient_ctx} "
                             "Look at senpai's active screen right now and make 1 short, witty, or observant casual remark "
                             "about what they are working on, reading, or doing. Keep it natural, casual, and under 20 words.]"
                         )
                         raw_answer = llm.reply(prompt, cfg, image_b64=screen_b64)
                     else:
                         prompt = (
-                            f"[System Event: Senpai has been working quietly at his desk. Your current mood is '{_current_mood}' ({mood_desc}). "
+                            f"[System Event: Senpai has been working quietly at his desk. Your current mood is '{_current_mood}' ({mood_desc}).{ambient_ctx} "
                             "Make 1 short, spontaneous remark or gentle nudge to senpai in character. "
                             "Keep it natural, playful or relaxed, and under 15 words.]"
                         )

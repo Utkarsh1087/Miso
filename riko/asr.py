@@ -3,16 +3,18 @@
 asr: local -> Faster-Whisper on your PC
 asr: groq  -> Groq's online Whisper
 """
+import difflib
 import io
 import os
 import re
+import time
 
 import numpy as np
 import sounddevice as sd
 import soundfile as sf
 try:
     import webrtcvad
-    _vad = webrtcvad.Vad(2)  # Mode 2: balanced neural voice detector filtering out fan hiss & room noise
+    _vad = webrtcvad.Vad(3)  # Mode 3: strict neural voice detector filtering out fan hiss, breathing & room noise
 except ImportError:
     webrtcvad = None
     _vad = None
@@ -41,7 +43,8 @@ COMMON_HALLUCINATIONS = {
     "let me know what topic, question or task you'd like to work on.",
     "how can i help you today?",
     "thank you for watching.", "thank you for watching",
-    "you're welcome.", "you're welcome"
+    "you're welcome.", "you're welcome",
+    "wow.", "wow", "you", "you.", "bye.", "bye"
 }
 
 
@@ -83,8 +86,15 @@ def record_push_to_talk(cfg=None):
     return wav.getvalue()
 
 
-def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0, on_speech_start=None, allow_barge_in=True, vad_threshold=0.005, cfg=None):
+def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0, on_speech_start=None, allow_barge_in=False, vad_threshold=0.005, cfg=None):
     """Hands-free voice detection powered by WebRTC VAD and dynamic ambient noise calibration."""
+    from riko import viewer
+
+    # If Miso is currently speaking and barge-in is disabled, wait until she finishes + acoustic reverb clears
+    if not allow_barge_in:
+        while viewer.is_playing() or viewer.time_since_speech() < 0.5:
+            time.sleep(0.05)
+
     device_idx = find_input_device(cfg)
     dev_name = sd.query_devices(device_idx)['name'] if device_idx is not None else "Default Mic"
     
@@ -100,6 +110,14 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
     max_total_chunks = int(max_duration / 0.02)          # ~500 frames for 10s
 
     with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=frame_size, device=device_idx) as stream:
+        # Drain any residual buffered frames in the hardware stream
+        try:
+            avail = stream.read_available
+            if avail > 0:
+                stream.read(avail)
+        except Exception:
+            pass
+
         # Sample ambient background noise for 200ms (10 frames)
         noise_samples = []
         for _ in range(10):
@@ -110,8 +128,6 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
         flat_noise = np.concatenate(noise_samples).astype(np.float32) / 32768.0
         ambient_rms = float(np.sqrt(np.mean(flat_noise**2)))
         speech_threshold = max(vad_threshold, ambient_rms * 1.30)
-
-        from riko import viewer
 
         while True:
             data, _ = stream.read(frame_size)
@@ -128,31 +144,32 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
             else:
                 vad_voice = (rms > speech_threshold)
 
-            # Check if Riko is currently outputting speech through speakers
+            # Check if Miso is currently outputting speech or within reverberation window
             try:
                 is_talking = viewer.is_playing()
             except Exception:
                 is_talking = False
 
             if is_talking:
+                # Discard buffered audio while Miso is speaking to avoid hearing herself
+                pre_buffer.clear()
+                voice_frames = 0
                 if not allow_barge_in:
-                    pre_buffer.clear()
-                    voice_frames = 0
                     interrupt_frames = 0
                     continue
 
-                # Barge-in: requires genuine voice formants + elevated energy over speaker bleed
-                barge_threshold = max(0.08, speech_threshold * 4.0)
+                # Barge-in: requires strong voice energy distinctly exceeding speaker bleed
+                barge_threshold = max(0.18, speech_threshold * 5.0)
                 if vad_voice and rms > barge_threshold:
                     interrupt_frames += 1
                 else:
                     interrupt_frames = max(0, interrupt_frames - 1)
-                user_is_speaking = (interrupt_frames >= 3)
+                user_is_speaking = (interrupt_frames >= 5)
             else:
                 interrupt_frames = 0
                 if not speaking:
-                    # Idle state: require 2 consecutive frames (40ms) of real voice
-                    is_candidate = (vad_voice and rms > speech_threshold * 0.75) or (rms > speech_threshold * 1.6)
+                    # Idle state: require genuine neural vocal formants
+                    is_candidate = vad_voice and (rms > speech_threshold * 0.85)
                     if is_candidate:
                         voice_frames += 1
                     else:
@@ -160,10 +177,10 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
                         # Adaptively update ambient noise floor
                         ambient_rms = 0.98 * ambient_rms + 0.02 * rms
                         speech_threshold = max(vad_threshold, ambient_rms * 1.30)
-                    user_is_speaking = (voice_frames >= 2)
+                    user_is_speaking = (voice_frames >= 4)  # 80ms of confirmed human vocal tract formants
                 else:
                     # Speaking state: maintain speech as long as VAD detects voice or energy remains elevated
-                    user_is_speaking = vad_voice or (rms > speech_threshold * 0.70)
+                    user_is_speaking = vad_voice or (rms > speech_threshold * 0.75)
 
             if user_is_speaking:
                 if not speaking:
@@ -183,7 +200,7 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
                     break
             else:
                 pre_buffer.append(data.copy())
-                if len(pre_buffer) > 20:  # 400ms pre-buffer prevents clipped initial consonants
+                if len(pre_buffer) > 26:  # 520ms pre-buffer prevents clipped initial soft consonants
                     pre_buffer.pop(0)
 
     if not chunks:
@@ -193,9 +210,11 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
     if duration < min_speech_duration:
         return None
 
-    # Sanity check: ensure valid vocal energy
-    peak_val = float(np.max(np.abs(audio))) / 32768.0
-    if peak_val < 0.005:
+    # Strict vocal energy gate: reject room noise, chair creaks, and faint fan hiss
+    float_audio = audio.astype(np.float32) / 32768.0
+    peak_val = float(np.max(np.abs(float_audio)))
+    rms_val = float(np.sqrt(np.mean(float_audio**2)))
+    if peak_val < 0.030 or rms_val < 0.006:
         return None
 
     wav = io.BytesIO()
@@ -205,7 +224,7 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
 
 def record(cfg=None, on_speech_start=None):
     if cfg and cfg.get("hands_free"):
-        barge_in = cfg.get("barge_in", True)
+        barge_in = cfg.get("barge_in", False)
         handler = on_speech_start if barge_in else None
         return record_vad(
             silence_duration=cfg.get("silence_duration", 0.8),
@@ -263,6 +282,49 @@ def transcribe(wav_bytes, cfg):
             return ""
         if len(phrase) > 3 and phrase in clean_lower:
             return ""
+
+    # Reject acoustic echo of Miso's own voice
+    try:
+        from riko import viewer
+        last_miso_text = viewer.get_last_spoken_text()
+        if last_miso_text and viewer.time_since_speech() < 12.0:
+            last_clean = last_miso_text.lower().strip()
+
+            # 1. Direct substring check
+            if len(clean_lower) >= 6 and clean_lower in last_clean:
+                print(f"[ears] Discarded acoustic echo of Miso's voice (substring): '{clean_text}'", flush=True)
+                return ""
+
+            # 2. Sequence similarity check (catches minor transcription variations of entire phrase)
+            seq_ratio = difflib.SequenceMatcher(None, clean_lower, last_clean).ratio()
+            if seq_ratio >= 0.55:
+                print(f"[ears] Discarded acoustic echo of Miso's voice ({int(seq_ratio*100)}% sequence match): '{clean_text}'", flush=True)
+                return ""
+
+            # 3. Fuzzy word-level overlap check (catches partial tail echoes like "my brilliant present")
+            stop_words = {"the", "and", "you", "for", "are", "that", "this", "with", "have", "not", "but", "what", "all", "can", "had", "her", "was", "one", "our", "out", "how", "did"}
+            last_content_words = [w for w in re.findall(r"\b[a-zA-Z]{3,}\b", last_clean) if w not in stop_words]
+            heard_content_words = [w for w in re.findall(r"\b[a-zA-Z]{3,}\b", clean_lower) if w not in stop_words]
+
+            if heard_content_words and last_content_words:
+                def word_match(hw, target_words):
+                    for tw in target_words:
+                        if hw == tw:
+                            return True
+                        if len(hw) >= 4 and len(tw) >= 4:
+                            if hw.startswith(tw[:4]) or tw.startswith(hw[:4]):
+                                return True
+                            if difflib.SequenceMatcher(None, hw, tw).ratio() >= 0.72:
+                                return True
+                    return False
+
+                matches = sum(1 for hw in heard_content_words if word_match(hw, last_content_words))
+                overlap_ratio = matches / len(heard_content_words)
+                if overlap_ratio >= 0.50:
+                    print(f"[ears] Discarded acoustic echo of Miso's voice ({int(overlap_ratio*100)}% fuzzy word match): '{clean_text}'", flush=True)
+                    return ""
+    except Exception:
+        pass
 
     return text.strip()
 

@@ -1002,6 +1002,11 @@
         locomotionTimer = 0;
         statusEl.textContent = '● Attentive idle stance';
       }
+      fetch('/api/status', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pose: locomotionState })
+      }).catch(() => {});
       statusEl.style.display = 'block';
       setTimeout(() => {
         statusEl.style.display = 'none';
@@ -1516,16 +1521,16 @@
             const targetRotY = (walkDirection > 0 ? 0.38 : -0.38);
             currentVrm.scene.rotation.y += (targetRotY - currentVrm.scene.rotation.y) * (1.0 - Math.exp(-6.0 * delta));
           } else if (locomotionState === 'sit') {
-            tLLegX = 1.45; tRLegX = 1.45;
-            tLLegZ = 0.08; tRLegZ = -0.08;
-            tLKneeX = -1.48; tRKneeX = -1.48;
-            tLFootX = 0.15; tRFootX = 0.15;
+            tLLegX = -1.42; tRLegX = -1.42; // Thighs rotate forward 80-90 degrees
+            tLLegZ = -0.06; tRLegZ = 0.06;  // Gentle natural thigh splay
+            tLKneeX = 1.45; tRKneeX = 1.45; // Knees bend downward 90 degrees naturally
+            tLFootX = -0.15; tRFootX = -0.15; // Feet hang downward/forward
 
             currentVrm.scene.position.y += ((groundLevelY - 0.38) - currentVrm.scene.position.y) * (1.0 - Math.exp(-5.0 * delta));
             currentVrm.scene.rotation.y += (0 - currentVrm.scene.rotation.y) * (1.0 - Math.exp(-6.0 * delta));
-            tLArmX = -0.50; tLArmY = 0.15; tLArmZ = -1.0;
-            tRArmX = -0.50; tRArmY = -0.15; tRArmZ = 1.0;
-            tLLowY = 0.55; tRLowY = -0.55;
+            tLArmX = -0.35; tLArmY = 0.12; tLArmZ = -1.15; // Hands resting gently near lap
+            tRArmX = -0.35; tRArmY = -0.12; tRArmZ = 1.15;
+            tLLowY = 0.45; tRLowY = -0.45;
             armSpeed = 6.0;
             legSpeed = 6.0;
           } else if (locomotionState === 'dance') {

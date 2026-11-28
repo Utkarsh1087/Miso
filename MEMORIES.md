@@ -1,10 +1,10 @@
 # MEMORIES
 Affection: 34
 Current Mood: classic_tsundere
-Last Seen Timestamp: 1795876159.891503
+Last Seen Timestamp: 1795889799.7468996
 
 ## Recent Greetings
-- Finally decided to keep me around, huh? Your indecision’s cute, I guess.
-- Evening, Utkarsh! I just opened Or Closed—don’t break it again.
-- Hey Utkarsh, 'Or Closed' is up—don't mess it up again, okay?
-- Evening vibes, Utkarsh—stop slacking and actually relax already!
+- Oh, you finally showed up—guess I’ll stay up a little longer.
+- Oh, you finally crawled back—guess I'm still the only thing keeping you up!
+- Back from the abyss already? Guess you missed my brilliant presence.
+- Look who snuck back in—late night drama, huh?

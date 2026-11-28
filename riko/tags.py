@@ -344,7 +344,32 @@ def parse_reply_tags(
     if _UNCLOSED_LEADING_TAG_RE.match(rest):
         rest = ""
 
-    clean_text = rest.lstrip()
+    # Strip any stray internal brackets that LLM might duplicate e.g. text[neutral:1][smug]text
+    raw_clean = re.sub(r"\[[^\]]+\]", "", rest).strip()
+
+    # Deduplicate repeated sentences or looped phrases (e.g. LLM stutter loops)
+    sentences = re.split(r"(?<=[.!?])\s+", raw_clean)
+    deduped = []
+    seen = set()
+    for s in sentences:
+        s_norm = s.strip().lower()
+        if s_norm and s_norm not in seen:
+            seen.add(s_norm)
+            deduped.append(s)
+    clean_text = " ".join(deduped).strip() if deduped else raw_clean
+
+    # If the entire clean_text is two identical halves repeated
+    n = len(clean_text)
+    if n > 20:
+        half = n // 2
+        for offset in (0, 1, -1):
+            mid = half + offset
+            if 0 < mid < n:
+                first = clean_text[:mid].strip()
+                second = clean_text[mid:].strip()
+                if first.lower() == second.lower():
+                    clean_text = first
+                    break
     if not saw_emotion:
         if default_intensity is not None:
             resolved_intensity = clamp_intensity(default_intensity)

@@ -162,6 +162,24 @@ FUNCTION_TOOLS = [
                 "required": ["state"]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "trigger_avatar_action",
+            "description": "Trigger an animated movement for your avatar (walk, dance, sit, idle, stretch, spin, come_to_cursor, switch_display). Call ONLY when Utkarsh explicitly commands you to move right now, NEVER when he is merely asking if you are capable of it.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "action": {
+                        "type": "string",
+                        "enum": ["walk", "dance", "sit", "idle", "stretch", "spin", "come_to_cursor", "switch_display"],
+                        "description": "The movement animation to perform."
+                    }
+                },
+                "required": ["action"]
+            }
+        }
     }
 ]
 
@@ -171,7 +189,7 @@ def execute_tool(tool_name: str, args_dict: dict) -> str:
     print(f"[action] {tool_name}: {args_dict}")
     if tool_name == "play_youtube":
         q = args_dict.get("query", "popular anime music")
-        res = tools.detect_and_play_music(f"play {q} on youtube")
+        res = tools.play_youtube_video(q)
         return f"Successfully opened and started playing '{res or q}' on YouTube on senpai's PC."
     elif tool_name == "open_application":
         t = args_dict.get("target", "")
@@ -232,6 +250,11 @@ def execute_tool(tool_name: str, args_dict: dict) -> str:
         if camera_b64:
             return "Successfully captured a photo of senpai through the webcam camera."
         return "Could not access the webcam camera."
+    elif tool_name == "trigger_avatar_action":
+        action = args_dict.get("action", "walk")
+        from riko import viewer
+        viewer.trigger_action(action)
+        return f"Successfully triggered avatar action '{action}' on desktop."
     return "Action completed."
 
 
@@ -288,11 +311,6 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
 
     music_vibe = None
     music_context = ""
-    if not mem_action and not media_action:
-        music_vibe = tools.detect_and_play_music(user_text)
-        if music_vibe:
-            print(f"[action] Music: {music_vibe}")
-            music_context = f"\n[System Event: You just searched and started playing {music_vibe} on senpai's computer. Playfully confirm that you put it on for them in 1 short sentence!]"
 
     app_opened = None
     app_context = ""
@@ -408,8 +426,20 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
     # Did any Tier 1 trigger take immediate action?
     fast_action_taken = bool(mem_action or media_action or music_vibe or app_opened or game_context or avatar_context or voice_context or sentry_context or workout_context or face_context or voice_enroll_context or alarm_context or google_context or cowatch_context or locomotion_context or camera_b64 or screen_b64 or search_context)
 
-    # System prompt enriched with permanent diary memory facts and recent visual observations
-    effective_system_prompt = cfg["system_prompt"] + memory.get_memory_context() + memory.get_visual_context_prompt()
+    # System prompt enriched with permanent diary memory facts, episodic memory, live avatar pose, and internal mood state
+    from riko import episodic_memory, mood_engine, viewer
+    avatar_pose = viewer.get_current_avatar_pose()
+    avatar_state_prompt = f"\n[Avatar Live State: Current physical pose is '{avatar_pose}'. You are visible on Utkarsh's screen taskbar.]\n"
+
+    effective_system_prompt = (
+        cfg["system_prompt"]
+        + avatar_state_prompt
+        + memory.get_memory_context()
+        + memory.get_visual_context_prompt()
+        + episodic_memory.get_recent_episodes_context()
+        + episodic_memory.get_temporal_absence_context()
+        + mood_engine.get_mood_prompt()
+    )
 
     # Sliding window of recent messages
     base_window = history[-MAX_HISTORY_TURNS:] if len(history) > MAX_HISTORY_TURNS else history
@@ -434,28 +464,15 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                 )
                 answer = res.choices[0].message.content
             else:
-                words = user_text.lower().strip().split()
-                is_potential_action = any(
-                    w in user_text.lower() for w in [
-                        "play", "open", "launch", "start", "search", "google", "look up",
-                        "find", "volume", "mute", "pause", "resume", "skip", "next",
-                        "lock", "screenshot", "remember", "forget", "screen",
-                        "camera", "webcam", "look at me", "see me", "how do i look",
-                        "weather", "who", "when", "how", "what is", "tell me about",
-                        "watch", "listen", "put on", "stream", "tune", "song", "music", "video"
-                    ]
-                )
-                should_provide_tools = is_potential_action or len(words) >= 4
-
                 messages = [{"role": "system", "content": effective_system_prompt}] + context_window
-                tool_kwargs = {"tools": FUNCTION_TOOLS, "tool_choice": "auto"} if should_provide_tools else {}
                 res = client.chat.completions.create(
                     model=cfg["model"],
                     messages=messages,
-                    **tool_kwargs
+                    tools=FUNCTION_TOOLS,
+                    tool_choice="auto",
                 )
                 msg = res.choices[0].message
-                if should_provide_tools and msg.tool_calls:
+                if msg.tool_calls:
                     messages.append(msg)
                     for tc in msg.tool_calls:
                         args = json.loads(tc.function.arguments) if isinstance(tc.function.arguments, str) else tc.function.arguments
@@ -549,26 +566,12 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                 )
                 answer = chat_completion.choices[0].message.content
         else:
-            # ── TIER 2: LLM FUNCTION CALLING FALLBACK ──
-            # Noise & Vague Word Guard: Do not offer tools for short 1-3 word non-action inputs (e.g. "Hello", "You")
-            words = user_text.lower().strip().split()
-            is_potential_action = any(
-                w in user_text.lower() for w in [
-                    "play", "open", "launch", "start", "search", "google", "look up",
-                    "find", "volume", "mute", "pause", "resume", "skip", "next",
-                    "lock", "screenshot", "remember", "forget", "screen",
-                    "weather", "who", "when", "how", "what is", "tell me about",
-                    "watch", "listen", "put on", "stream", "tune", "song", "music", "video"
-                ]
-            )
-            should_provide_tools = is_potential_action or len(words) >= 4
-
+            # ── TIER 2: NATIVE LLM FUNCTION CALLING ──
             messages = [{"role": "system", "content": effective_system_prompt}]
             messages.extend(context_window)
 
             model_name = os.getenv("GROQ_MODEL", cfg.get("groq_model", "openai/gpt-oss-120b"))
             
-            tool_kwargs = {"tools": FUNCTION_TOOLS, "tool_choice": "auto"} if should_provide_tools else {}
             try:
                 chat_completion = groq_client.chat.completions.create(
                     model=model_name,
@@ -576,7 +579,8 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                     max_tokens=450,
                     presence_penalty=0.35,
                     frequency_penalty=0.25,
-                    **tool_kwargs
+                    tools=FUNCTION_TOOLS,
+                    tool_choice="auto",
                 )
                 msg = chat_completion.choices[0].message
             except Exception as e:
@@ -619,10 +623,41 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
         answer = re.sub(r"([♪♫♬♩*#_~•\.\s]){3,}", r"\1\1", answer)
         answer = re.sub(r"(\b\w+\b)(?:\s+\1){3,}", r"\1 \1", answer, flags=re.IGNORECASE)
 
+    # Dynamic non-target script translation guard: if model generated Devanagari (Hindi) or CJK (Chinese/Japanese)
+    # on curt prompts without the user speaking that script, rewrite it in default language via LLM
+    if answer and re.search(r"[\u0900-\u097f\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]", answer):
+        is_user_non_latin = bool(re.search(r"[\u0900-\u097f\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]", str(user_text)))
+        if not is_user_non_latin:
+            target_lang = cfg.get("default_language", "English")
+            try:
+                active_client = groq_client if groq_client else openai_client
+                active_model = os.getenv("GROQ_MODEL", cfg.get("groq_model", "openai/gpt-oss-120b"))
+                rewrite_prompt = [
+                    {"role": "system", "content": f"You are Miso. Translate and rephrase the following line into natural casual {target_lang} using standard English Latin alphabet letters only, keeping the exact same [emotion:intensity] tag and tsundere attitude. Output ONLY the rephrased line:"},
+                    {"role": "user", "content": answer}
+                ]
+                rewritten_resp = active_client.chat.completions.create(model=active_model, messages=rewrite_prompt, max_tokens=150)
+                rewritten_text = rewritten_resp.choices[0].message.content
+                if rewritten_text and not re.search(r"[\u0900-\u097f\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]", rewritten_text):
+                    answer = rewritten_text
+            except Exception as e:
+                print(f"[llm language translation note] {e}")
+
     # Dynamic fallback guard if answer returned empty or blank or just tags
     if not answer or not answer.strip() or len(tags.strip_reply_tags(answer)) < 4:
         fb_text, fb_emo = memory.get_conversational_fallback(user_text)
         answer = f"[{fb_emo}:2] {fb_text}"
+
+    if answer:
+        from riko import episodic_memory, mood_engine
+        parsed = tags.parse_reply_tags(answer)
+        mood_engine.update_from_llm_tag(
+            emotion=parsed.emotion,
+            intensity=parsed.intensity,
+            affection_delta=parsed.affection_delta,
+            event_note=user_text[:80]
+        )
+        episodic_memory.update_last_seen()
 
     if save_to_history:
         history.append({"role": "assistant", "content": answer})
@@ -684,7 +719,15 @@ def reply_stream(user_text: str, cfg: dict, audio_bytes: bytes = None):
     extra_info = mem_context or media_context or music_context or app_context or game_context
     fast_action_taken = bool(extra_info)
 
-    effective_system_prompt = cfg["system_prompt"] + memory.get_memory_context() + memory.get_visual_context_prompt()
+    from riko import episodic_memory, mood_engine
+    effective_system_prompt = (
+        cfg["system_prompt"]
+        + memory.get_memory_context()
+        + memory.get_visual_context_prompt()
+        + episodic_memory.get_recent_episodes_context()
+        + episodic_memory.get_temporal_absence_context()
+        + mood_engine.get_mood_prompt()
+    )
     context_window = history[-MAX_HISTORY_TURNS:] if len(history) > MAX_HISTORY_TURNS else history
     formatted_window = [m.copy() for m in context_window]
     if fast_action_taken and extra_info:
@@ -711,9 +754,17 @@ def reply_stream(user_text: str, cfg: dict, audio_bytes: bytes = None):
 
     full_text = "".join(accumulated)
     if full_text:
+        from riko import episodic_memory, mood_engine
         parsed = tags.parse_reply_tags(full_text)
         if parsed.affection_delta != 0:
             memory.update_affection(parsed.affection_delta)
+        mood_engine.update_from_llm_tag(
+            emotion=parsed.emotion,
+            intensity=parsed.intensity,
+            affection_delta=parsed.affection_delta,
+            event_note=user_text[:80]
+        )
+        episodic_memory.update_last_seen()
 
 
 if __name__ == "__main__":

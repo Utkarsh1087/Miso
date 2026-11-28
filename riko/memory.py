@@ -531,7 +531,19 @@ def get_temporal_context() -> tuple[str, str]:
     affection = get_affection()
     now_dt = datetime.datetime.now()
     hour = now_dt.hour
-    mins_elapsed = max(0, int((now - last_seen) / 60))
+    secs_elapsed = max(0, int(now - last_seen))
+    mins_elapsed = max(0, int(secs_elapsed / 60))
+
+    if secs_elapsed < 60:
+        time_elapsed_str = f"{secs_elapsed} seconds ago"
+    elif mins_elapsed < 60:
+        time_elapsed_str = f"{mins_elapsed} minutes ago"
+    elif mins_elapsed < 1440:
+        hours = mins_elapsed // 60
+        time_elapsed_str = f"{hours} hour{'s' if hours != 1 else ''} ago"
+    else:
+        days = mins_elapsed // 1440
+        time_elapsed_str = f"{days} day{'s' if days != 1 else ''} ago"
 
     if 5 <= hour < 12:
         period = "morning"
@@ -559,15 +571,7 @@ def get_temporal_context() -> tuple[str, str]:
         else:
             mood = random.choice(["deadpan & cheeky", "arrogant & sarcastic", "zero chill snark", "relaxed & smug"])
 
-    if mins_elapsed < 4 and last_seen < now - 10:
-        situation = "Senpai just closed and reopened your window a moment ago! Roast his indecision."
-    elif mins_elapsed > 60 * 24:
-        days = int(mins_elapsed / (60 * 24))
-        situation = f"Senpai hasn't opened you in {days} full days! Roast him for abandoning his desktop deity (e.g. 'You finally remembered me?')."
-    elif mins_elapsed > 180:
-        situation = "Senpai is opening your window after hours of silence. Demand to know what buggy code he created (e.g. 'You finally remembered me?')."
-    else:
-        situation = "Senpai just opened your window on his desktop."
+    temporal_fact = f"Utkarsh was last active / closed your window {time_elapsed_str}."
 
     blacklist_str = ""
     if recent_greetings:
@@ -577,13 +581,13 @@ def get_temporal_context() -> tuple[str, str]:
     context = (
         f"Real-World Companion Event:\n"
         f"- Time of Day: {period} ({time_vibe})\n"
-        f"- Situation: {situation}\n"
+        f"- Temporal Facts: {temporal_fact} Current local time: {now_dt.strftime('%H:%M')}.\n"
         f"- Your Posture: You are standing upright and looking at senpai.\n"
         f"- Your Current Mood: {mood}\n"
         f"- Affection Meter: {affection}/100\n"
         f"{f'- What senpai was doing earlier: {last_act}' if last_act else ''}"
         f"{blacklist_str}\n"
-        f"INSTRUCTION: Greet Utkarsh in 1 short, lively, authentic anime line matching your mood and time of day (8 to 18 words)! "
+        f"INSTRUCTION: Greet Utkarsh in 1 short, lively, authentic anime line matching your personality, mood, and how recently he was gone! "
         f"Be cheeky and casual. Deliver the line directly without honorifics. "
         f"NEVER recite clock numbers (e.g. NEVER say '12:30' or '1 o clock'). Begin with [emotion:intensity] (1-3) and an optional [gesture] only when expressive, e.g. [relaxed:2], [happy:2][wave], or [angry:2][cross_arms]."
     )

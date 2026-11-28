@@ -26,8 +26,11 @@ class TestR1R4Preservation(unittest.TestCase):
                 "check_calendar",
                 "check_emails",
                 "control_room_lighting",
+                "trigger_avatar_action",
             },
         )
+
+        self.assertIsNone(tools.detect_locomotion_command("can you walk?"), "Capability inquiry should not trigger action")
 
         self.assertTrue(tools.should_capture_screen("look at my screen"))
         self.assertFalse(tools.should_capture_camera("look at my screen"))
@@ -77,6 +80,58 @@ class TestR1R4Preservation(unittest.TestCase):
         self.assertIn("vrm.lookAt", html)
         for state in ("'walk'", "'sit'", "'dance'", "'stretch'", "'spin'", "'headpat'", "'poke'"):
             self.assertIn(state, html)
+
+    def test_viewer_acoustic_reverb_window(self):
+        import time
+        viewer._is_speaking = False
+        viewer._speech_end_time = 0.0
+        viewer._last_spoke_time = time.monotonic()  # just stopped speaking
+        self.assertTrue(viewer.is_playing(), "Should report is_playing=True during acoustic reverb window")
+        self.assertLess(viewer.time_since_speech(), 0.5)
+
+        # After decay expires
+        viewer._last_spoke_time = time.monotonic() - 1.0
+        self.assertFalse(viewer.is_playing(), "Should report is_playing=False after acoustic reverb clears")
+        self.assertGreaterEqual(viewer.time_since_speech(), 1.0)
+
+    def test_self_echo_rejection_in_transcribe(self):
+        import time
+        from unittest.mock import MagicMock
+        with patch.object(viewer, "get_last_spoken_text", return_value="What is the first crazy idea you want me to pull off?"), \
+             patch.object(viewer, "time_since_speech", return_value=1.5), \
+             patch("riko.asr._whisper") as mock_whisper:
+            mock_segment = MagicMock()
+            mock_segment.text = "What is the first crazy idea you want me to pull off?"
+            mock_whisper.transcribe.return_value = ([mock_segment], None)
+
+            cfg = {"asr": "local", "asr_language": "en"}
+            result = asr.transcribe(b"fake_wav_bytes_long_enough", cfg)
+            self.assertEqual(result, "", "Transcribe must reject acoustic self-echo from Miso's own speech")
+
+        # Test partial tail phrase with phonetic variation (e.g. "brilliant presence" -> "My brilliant present")
+        with patch.object(viewer, "get_last_spoken_text", return_value="Back from the abyss already? Guess you missed my brilliant presence."), \
+             patch.object(viewer, "time_since_speech", return_value=2.0), \
+             patch("riko.asr._whisper") as mock_whisper:
+            mock_segment = MagicMock()
+            mock_segment.text = "My brilliant present."
+            mock_whisper.transcribe.return_value = ([mock_segment], None)
+
+            cfg = {"asr": "local", "asr_language": "en"}
+            result = asr.transcribe(b"fake_wav_bytes_long_enough", cfg)
+            self.assertEqual(result, "", "Transcribe must reject partial fuzzy echo like 'My brilliant present.'")
+
+    def test_record_vad_imports_and_time_defined(self):
+        self.assertTrue(hasattr(asr, "time"))
+        self.assertTrue(callable(asr.record_vad))
+        self.assertTrue(callable(asr.record))
+        self.assertIn("wow.", asr.COMMON_HALLUCINATIONS)
+        self.assertEqual(asr.SAMPLE_RATE, 16000)
+
+    def test_avatar_pose_awareness(self):
+        viewer._current_avatar_pose = "sit"
+        self.assertEqual(viewer.get_current_avatar_pose(), "sit")
+        viewer._current_avatar_pose = "idle"
+        self.assertEqual(viewer.get_current_avatar_pose(), "idle")
 
 
 if __name__ == "__main__":
