@@ -112,6 +112,56 @@ FUNCTION_TOOLS = [
                 "properties": {}
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "check_calendar",
+            "description": "Check senpai's Google Calendar for scheduled events, appointments, meetings, or availability.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "days": {
+                        "type": "integer",
+                        "description": "Number of days ahead to look (e.g. 1 for today, 3 for upcoming days, 7 for the week). Defaults to 1."
+                    }
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "check_emails",
+            "description": "Check senpai's Gmail for recent unread emails, or search emails for a specific topic, sender, or query.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "query": {
+                        "type": "string",
+                        "description": "Optional search query to filter emails (e.g. 'from:boss', 'meeting', 'project'). If omitted, fetches recent unread emails."
+                    }
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "control_room_lighting",
+            "description": "Control senpai's physical room light or smart lamp via wireless Arduino/Bluetooth.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "state": {
+                        "type": "string",
+                        "enum": ["on", "off"],
+                        "description": "Whether to turn the light 'on' or 'off'."
+                    }
+                },
+                "required": ["state"]
+            }
+        }
     }
 ]
 
@@ -125,8 +175,30 @@ def execute_tool(tool_name: str, args_dict: dict) -> str:
         return f"Successfully opened and started playing '{res or q}' on YouTube on senpai's PC."
     elif tool_name == "open_application":
         t = args_dict.get("target", "")
+        if "calendar" in t.lower():
+            from riko import google_services
+            if google_services.is_available():
+                return google_services.get_upcoming_events(days=1)
         res = tools.detect_and_open_app(f"open {t}")
         return f"Successfully opened '{res or t}' on senpai's PC."
+    elif tool_name == "check_calendar":
+        from riko import google_services
+        days = args_dict.get("days", 1) or 1
+        if not google_services.is_available():
+            return "Google Calendar is not connected yet. Tell senpai to place credentials.json in the project folder to connect."
+        return google_services.get_upcoming_events(days=days)
+    elif tool_name == "check_emails":
+        from riko import google_services
+        query = args_dict.get("query", "")
+        if not google_services.is_available():
+            return "Gmail is not connected yet. Tell senpai to place credentials.json in the project folder to connect."
+        if query:
+            return google_services.search_emails(query)
+        return google_services.get_unread_emails()
+    elif tool_name == "control_room_lighting":
+        from riko import home_lighting
+        st = args_dict.get("state", "on")
+        return home_lighting.set_light_state(st)
     elif tool_name == "search_internet":
         q = args_dict.get("query", "")
         res = tools.search_web(q)
@@ -293,41 +365,48 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
         if alarm_res:
             alarm_context = f"\n[System Event: {alarm_res} Confirm in 1 short snarky sentence!]"
 
+    # Google Workspace (Gmail & Calendar) check
+    google_context = ""
+    if not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context:
+        google_res = tools.detect_google_command(user_text, cfg)
+        if google_res:
+            google_context = f"\n[System Event: {google_res} Summarize or respond naturally to senpai with your witty tsundere personality!]"
+
     # Co-Watching check
     cowatch_context = ""
-    if not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context:
+    if not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not google_context:
         cowatch_res = tools.detect_cowatch_command(user_text, cfg)
         if cowatch_res:
             cowatch_context = f"\n[System Event: {cowatch_res} Confirm in 1 short sentence!]"
 
     # Locomotion & Movement check (walk, sit, stand, dance, stretch, spin)
     locomotion_context = ""
-    if not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not cowatch_context:
+    if not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not google_context and not cowatch_context:
         locomotion_res = tools.detect_locomotion_command(user_text)
         if locomotion_res:
             locomotion_context = f"\n[System Event: You just {locomotion_res}! Playfully confirm in 1 short sassy sentence while performing this movement!]"
 
     # Camera Vision request (webcam or direct image attachment)
     camera_b64 = image_b64
-    if not camera_b64 and not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not cowatch_context and not locomotion_context and tools.should_capture_camera(user_text):
+    if not camera_b64 and not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not google_context and not cowatch_context and not locomotion_context and tools.should_capture_camera(user_text):
         print("[action] Checking camera...")
         camera_b64 = tools.capture_camera_base64()
 
     # Screen Vision request (desktop)
     screen_b64 = None
-    if not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not cowatch_context and not locomotion_context and not camera_b64 and tools.should_capture_screen(user_text):
+    if not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not google_context and not cowatch_context and not locomotion_context and not camera_b64 and tools.should_capture_screen(user_text):
         print("[action] Checking screen...")
         screen_b64 = tools.capture_screen_base64()
 
     search_context = ""
-    if not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not cowatch_context and not locomotion_context and not camera_b64 and not screen_b64 and tools.should_search_web(user_text):
+    if not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not google_context and not cowatch_context and not locomotion_context and not camera_b64 and not screen_b64 and tools.should_search_web(user_text):
         print(f"[action] Searching web: {user_text}...")
         search_results = tools.search_web(user_text)
         if search_results:
             search_context = f"\n[Live Web Results:\n{search_results}\nUse the above live information if relevant to answer accurately.]\n"
 
     # Did any Tier 1 trigger take immediate action?
-    fast_action_taken = bool(mem_action or media_action or music_vibe or app_opened or game_context or avatar_context or voice_context or sentry_context or workout_context or face_context or voice_enroll_context or alarm_context or cowatch_context or locomotion_context or camera_b64 or screen_b64 or search_context)
+    fast_action_taken = bool(mem_action or media_action or music_vibe or app_opened or game_context or avatar_context or voice_context or sentry_context or workout_context or face_context or voice_enroll_context or alarm_context or google_context or cowatch_context or locomotion_context or camera_b64 or screen_b64 or search_context)
 
     # System prompt enriched with permanent diary memory facts and recent visual observations
     effective_system_prompt = cfg["system_prompt"] + memory.get_memory_context() + memory.get_visual_context_prompt()
@@ -345,7 +424,7 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
         try:
             client = OpenAI(api_key=openai_key)
             if fast_action_taken:
-                extra_info = mem_context or media_context or music_context or app_context or game_context or avatar_context or voice_context or sentry_context or workout_context or face_context or voice_enroll_context or alarm_context or cowatch_context or locomotion_context or search_context
+                extra_info = mem_context or media_context or music_context or app_context or game_context or avatar_context or voice_context or sentry_context or workout_context or face_context or voice_enroll_context or alarm_context or google_context or cowatch_context or locomotion_context or search_context
                 formatted_window = [m.copy() for m in context_window]
                 if extra_info:
                     formatted_window[-1]["content"] = formatted_window[-1]["content"] + extra_info
@@ -441,7 +520,7 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
         elif fast_action_taken:
             # Fast-path: action already performed, 1 fast roundtrip
             messages = [{"role": "system", "content": effective_system_prompt}]
-            extra_info = mem_context or media_context or music_context or app_context or game_context or avatar_context or voice_context or sentry_context or workout_context or face_context or voice_enroll_context or alarm_context or cowatch_context or locomotion_context or search_context
+            extra_info = mem_context or media_context or music_context or app_context or game_context or avatar_context or voice_context or sentry_context or workout_context or face_context or voice_enroll_context or alarm_context or google_context or cowatch_context or locomotion_context or search_context
             formatted_window = [m.copy() for m in context_window]
             if extra_info:
                 formatted_window[-1]["content"] = formatted_window[-1]["content"] + extra_info

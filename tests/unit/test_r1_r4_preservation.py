@@ -23,6 +23,9 @@ class TestR1R4Preservation(unittest.TestCase):
                 "control_system_media",
                 "save_diary_fact",
                 "look_through_camera",
+                "check_calendar",
+                "check_emails",
+                "control_room_lighting",
             },
         )
 

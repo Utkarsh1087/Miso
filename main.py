@@ -135,6 +135,7 @@ def main():
 
             def on_speech_detected():
                 heartbeat.set_busy(True)
+                print("\n[ears] 🎙️ Hearing speech...", flush=True)
                 if barge_in_hook:
                     barge_in_hook()
 
@@ -143,8 +144,10 @@ def main():
                 heartbeat.set_busy(False)
                 continue
             
+            print("[ears] ⏳ Transcribing audio...", flush=True)
             text = asr.transcribe(recording, cfg)
             if not text:
+                print("[ears] 💨 (Filtered background noise)", flush=True)
                 heartbeat.set_busy(False)
                 continue
             

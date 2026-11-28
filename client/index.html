@@ -841,8 +841,7 @@
       if (idleClip && currentVrm === vrm && mixer) {
         currentBaseAction = mixer.clipAction(idleClip);
         currentBaseAction.setLoop(THREE.LoopRepeat, Infinity);
-        currentBaseAction.setEffectiveWeight(1.0);
-        currentBaseAction.play();
+        currentBaseAction.setEffectiveWeight(0.0); // Procedural engine owns natural resting pose & breathing
         vrmaReady = true;
       }
     }
@@ -976,6 +975,7 @@
     let walkDirection = 1; // 1 = walking right, -1 = walking left
     let spinAngle = 0;
     let idleLocomotionTimer = 0; // autonomous strolling / stretching when idle
+    let nextAutonomousDecision = 45.0 + Math.random() * 60.0; // Dynamic 45-105s organic timing
 
     function triggerLocomotionAction(action) {
       const act = (action || 'idle').toLowerCase().trim();
@@ -1174,7 +1174,8 @@
         // ── 4. VRMA Mixer vs. Procedural Bone Priority Gate ──
         const locomotionActive = locomotionState !== 'idle';
         const touchActive = touchState !== null;
-        const vrmaOwnsBones = Boolean(mixer && vrmaReady && !locomotionActive && !touchActive);
+        // VRMA only owns bones during an active gesture (wave, nod, cross_arms, etc.)
+        const vrmaOwnsBones = Boolean(mixer && vrmaReady && activeGestureAction && !locomotionActive && !touchActive);
 
         if (vrmaOwnsBones) {
           mixer.update(delta);
@@ -1182,17 +1183,6 @@
           currentVrm.scene.position.x += (targetIdleX - currentVrm.scene.position.x) * (1.0 - Math.exp(-4.0 * delta));
           currentVrm.scene.position.y += (groundLevelY - currentVrm.scene.position.y) * (1.0 - Math.exp(-5.0 * delta));
           currentVrm.scene.rotation.y += (0 - currentVrm.scene.rotation.y) * (1.0 - Math.exp(-5.0 * delta));
-
-          idleLocomotionTimer += delta;
-          if (idleLocomotionTimer > 150.0 && !isSpeaking) {
-            idleLocomotionTimer = 0;
-            if (Math.random() > 0.5) {
-              triggerLocomotionAction('stretch');
-            } else {
-              triggerLocomotionAction('walk');
-              setTimeout(() => { if (locomotionState === 'walk') triggerLocomotionAction('idle'); }, 9000);
-            }
-          }
         } else {
           // ── 1. Organic Weight Shifting, Contrapposto & Multi-Joint Breathing ──
           // Hip contrapposto weight sway (transfers body weight every 4-6 seconds)
@@ -1612,14 +1602,25 @@
             currentVrm.scene.position.y += (groundLevelY - currentVrm.scene.position.y) * (1.0 - Math.exp(-5.0 * delta));
             currentVrm.scene.rotation.y += (0 - currentVrm.scene.rotation.y) * (1.0 - Math.exp(-5.0 * delta));
 
+            // Organic, varied autonomous companionship actions during prolonged silence
             idleLocomotionTimer += delta;
-            if (idleLocomotionTimer > 150.0 && !isSpeaking) {
+            if (idleLocomotionTimer > nextAutonomousDecision && !isSpeaking && touchState === null) {
               idleLocomotionTimer = 0;
-              if (Math.random() > 0.5) {
+              nextAutonomousDecision = 45.0 + Math.random() * 75.0; // Re-jitter for next cycle
+              const roll = Math.random();
+              if (roll < 0.35) {
+                // 35% Chance: Comfortable peaceful silence (subtle weight shift, no disruption)
+              } else if (roll < 0.60) {
+                // 25% Chance: Gentle upward stretch
                 triggerLocomotionAction('stretch');
+              } else if (roll < 0.80) {
+                // 20% Chance: Sits down on taskbar to rest her legs
+                triggerLocomotionAction('sit');
+                setTimeout(() => { if (locomotionState === 'sit') triggerLocomotionAction('idle'); }, 16000 + Math.random() * 8000);
               } else {
+                // 20% Chance: Takes a short casual stroll/pace across the taskbar
                 triggerLocomotionAction('walk');
-                setTimeout(() => { if (locomotionState === 'walk') triggerLocomotionAction('idle'); }, 9000);
+                setTimeout(() => { if (locomotionState === 'walk') triggerLocomotionAction('idle'); }, 7000 + Math.random() * 4000);
               }
             }
           }

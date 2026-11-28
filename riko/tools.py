@@ -1,5 +1,6 @@
 """Tools for Riko: Live Internet Search, Screen Vision, App Launcher, Mood Music & Media Controls."""
 import base64
+import datetime
 import io
 import re
 import subprocess
@@ -630,31 +631,143 @@ def detect_voice_command(text: str, audio_input: Optional[object] = None) -> Opt
     return None
 
 
+WEEKDAYS_MAP = {
+    "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6
+}
+
+
 def detect_alarm_command(text: str, cfg: dict) -> Optional[str]:
-    """Detects commands to set wake-up alarms or timers."""
+    """Detects commands to set wake-up alarms, timers, or natural reminders."""
     t = text.lower().strip()
     from riko import alarms
-    # Silence active alarm
-    if any(k in t for k in ["stop alarm", "cancel alarm", "turn off alarm", "i'm awake", "i am awake", "silence alarm", "okay i'm up"]):
+
+    # 1. Silence active alarm / timer / reminder
+    if any(k in t for k in [
+        "stop alarm", "cancel alarm", "turn off alarm", "silence alarm",
+        "stop timer", "cancel timer", "silence reminder", "stop reminder",
+        "i'm awake", "i am awake", "okay i'm up", "ok i'm up", "dismiss"
+    ]):
         if alarms.is_ringing():
             return alarms.stop_ringing()
 
-    # Timer: e.g. "set a timer for 10 minutes" or "set timer for 30 seconds"
-    m_timer = re.search(r"\b(?:timer|countdown)\s+(?:for\s+)?(\d+)\s*(minute|second|min|sec|hour|hr)s?\b", t)
-    if m_timer:
-        qty = int(m_timer.group(1))
-        unit = m_timer.group(2)
+    # 2. List reminders / alarms
+    if any(k in t for k in [
+        "list reminders", "list alarms", "what are my reminders", "show my reminders",
+        "show my alarms", "show timers", "show my timers", "do i have any reminders",
+        "any reminders", "check reminders"
+    ]):
+        return alarms.list_active_alarms()
+
+    # 3. Clear / cancel all reminders / alarms
+    if any(k in t for k in [
+        "clear all reminders", "cancel all reminders", "delete all reminders",
+        "clear all alarms", "cancel all alarms", "delete all alarms"
+    ]):
+        return alarms.clear_all_alarms()
+
+    # 4. Relative timers & countdown reminders
+    # Pattern A: "remind me in 10 minutes to drink water" or "set timer for 20 mins to check oven"
+    m_rel_a = re.search(
+        r"\b(?:timer|countdown|remind\s+me)\s+(?:for|in)\s+(\d+)\s*(minute|second|min|sec|hour|hr)s?(?:\s+(?:to|for|about)\s+(.+))?\b",
+        t
+    )
+    if m_rel_a:
+        qty = int(m_rel_a.group(1))
+        unit = m_rel_a.group(2)
+        label = (m_rel_a.group(3) or "").strip()
+        if not label:
+            label = "Timer" if any(w in t for w in ["timer", "countdown"]) else "Reminder"
         multiplier = 60 if unit in ["minute", "min"] else (3600 if unit in ["hour", "hr"] else 1)
         total_seconds = qty * multiplier
         alarms.start(cfg)
-        return alarms.set_timer_seconds(total_seconds)
+        return alarms.set_timer_seconds(total_seconds, label=label)
 
-    # Wake-up Alarm: e.g. "set alarm for 7:30 am" or "wake me up at 8 am"
-    m_alarm = re.search(r"\b(?:alarm|wake\s+me\s+up)\s+(?:for|at)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)\b", t)
-    if m_alarm:
-        time_target = m_alarm.group(1)
+    # Pattern B: "remind me to drink water in 10 minutes"
+    m_rel_b = re.search(
+        r"\bremind\s+me\s+(?:to|for|about)\s+(.+?)\s+(?:in|for)\s+(\d+)\s*(minute|second|min|sec|hour|hr)s?\b",
+        t
+    )
+    if m_rel_b:
+        label = m_rel_b.group(1).strip()
+        qty = int(m_rel_b.group(2))
+        unit = m_rel_b.group(3)
+        multiplier = 60 if unit in ["minute", "min"] else (3600 if unit in ["hour", "hr"] else 1)
+        total_seconds = qty * multiplier
         alarms.start(cfg)
-        return alarms.set_alarm_time(time_target)
+        return alarms.set_timer_seconds(total_seconds, label=label)
+
+    # 5. Day & Time scheduled reminders / alarms
+    # Supports: "remind me tomorrow at 4 pm to call mom", "remind me on monday at 9 am to submit report",
+    # "remind me at 6 pm to stretch", "wake me up at 8 am", "set alarm for 7:30 am"
+    m_abs = re.search(
+        r"\b(?:remind\s+me|alarm|wake\s+me\s+up)\s+(?:(?:to|for|about)\s+(.+?)\s+)?(?:(today|tomorrow|on\s+\w+)\s+)?(?:at|for)\s+(\d{1,2}(?::\d{2})?\s*(?:am|pm)?)(?:\s+(?:to|for|about)\s+(.+))?\b",
+        t
+    )
+    if m_abs:
+        label_pre = m_abs.group(1)
+        day_raw = (m_abs.group(2) or "").strip()
+        time_target = m_abs.group(3)
+        label_post = m_abs.group(4)
+
+        label = (label_post or label_pre or "").strip()
+        if not label:
+            label = "Wake up" if any(w in t for w in ["wake", "alarm"]) else "Reminder"
+
+        # Calculate day offset
+        day_offset = 0
+        now = datetime.datetime.now()
+        if "tomorrow" in day_raw:
+            day_offset = 1
+        elif day_raw.startswith("on "):
+            day_name = day_raw.replace("on ", "").strip()
+            if day_name in WEEKDAYS_MAP:
+                target_day = WEEKDAYS_MAP[day_name]
+                current_day = now.weekday()
+                diff = (target_day - current_day) % 7
+                day_offset = 7 if diff == 0 else diff
+
+        alarms.start(cfg)
+        return alarms.set_alarm_time(time_target, label=label, day_offset=day_offset)
+
+    return None
+
+
+def detect_google_command(text: str, cfg: dict) -> Optional[str]:
+    """Detects commands to check or manage Gmail and Google Calendar."""
+    t = text.lower().strip()
+    from riko import google_services
+
+    # 1. Gmail checks
+    if any(k in t for k in [
+        "check my emails", "check my email", "check email", "check emails",
+        "any new emails", "any new email", "do i have unread emails",
+        "do i have any emails", "read my emails", "read unread emails",
+        "unread emails", "my unread emails",
+        "what are my new emails", "what are my unread emails", "my emails"
+    ]):
+        if not google_services.is_available():
+            return "Gmail is not connected yet, senpai! Please place your credentials.json file in the project folder to connect your Google account."
+        return google_services.get_unread_emails()
+
+    # Search emails (preserve original case)
+    m_search_email = re.search(r"\b(?:search|find)\s+(?:my\s+)?emails?\s+(?:for|from|about)\s+(.+)\b", text, re.IGNORECASE)
+    if m_search_email:
+        query = m_search_email.group(1).strip()
+        if not google_services.is_available():
+            return "Gmail is not connected yet, senpai! Place credentials.json in the folder first."
+        return google_services.search_emails(query)
+
+    # 2. Google Calendar checks
+    if any(k in t for k in [
+        "check my calendar", "check calendar", "what's on my calendar", "whats on my calendar",
+        "what is on my calendar", "my schedule today", "what's my schedule", "whats my schedule",
+        "any meetings today", "do i have any meetings", "what do i have today",
+        "upcoming events", "check my schedule", "what are my appointments", "my calendar"
+    ]):
+        if not google_services.is_available():
+            return "Google Calendar is not connected yet, senpai! Please place your credentials.json file in the project folder to connect your Google account."
+        days = 3 if any(w in t for w in ["next 3 days", "this week", "upcoming"]) else 1
+        return google_services.get_upcoming_events(days=days)
 
     return None
 

@@ -1,6 +1,8 @@
 # API keys & secrets
 .env
 *.env
+credentials.json
+token.json
 
 # Packaging & dependencies
 node_modules/
@@ -15,6 +17,7 @@ __pycache__/
 
 # Runtime files & media cache
 chat_history.json
+alarms.json
 client/audio/*.wav
 !client/audio/.gitkeep
 screenshots/*.png

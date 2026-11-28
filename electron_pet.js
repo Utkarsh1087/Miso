@@ -65,8 +65,8 @@ function startBackendServer() {
     for (const rawLine of lines) {
       const line = rawLine.trim();
       if (!line) continue;
-      // Filter out internal debug logs
-      if (line.includes('[asr]') || line.includes('[tts]') || line.includes('[viewer]') || line.includes('[hands-free]')) {
+      // Filter out internal high-frequency debug dumps (keep ears/speech logs!)
+      if (line.includes('[tts]') || line.includes('[viewer]')) {
         continue;
       }
       // Clean display for conversation, tool actions, and companion status
@@ -75,6 +75,7 @@ function startBackendServer() {
         line.startsWith('Miso:') ||
         line.startsWith('Miso (startup):') ||
         line.startsWith('[action]') ||
+        line.startsWith('[ears]') ||
         line.startsWith('===') ||
         line.startsWith('•')
       ) {
