@@ -1771,8 +1771,8 @@
           const gdy = lookAtTarget.position.y - headWorldY;
           const gdz = Math.max(0.6, lookAtTarget.position.z - currentVrm.scene.position.z);
 
-          // Yaw (left / right) and Pitch (up / down)
-          const rawYaw = -Math.atan2(gdx, gdz);
+          // Yaw (left / right) and Pitch (up / down) - correctly follows cursor direction
+          const rawYaw = Math.atan2(gdx, gdz);
           const clampedYaw = Math.max(-0.45, Math.min(0.45, rawYaw)) * currentHeadFollowWeight;
           const rawPitch = -Math.atan2(gdy, gdz);
           const clampedPitch = Math.max(-0.25, Math.min(0.25, rawPitch)) * currentHeadFollowWeight;
@@ -1782,7 +1782,7 @@
           const targetNeckX = clampedPitch * 0.35;
           const targetHeadY = clampedYaw * 0.65;
           const targetHeadX = clampedPitch * 0.65;
-          const targetHeadZ = clampedYaw * 0.08; // subtle cute head tilt
+          const targetHeadZ = -clampedYaw * 0.06; // subtle natural head tilt matching gaze direction
 
           if (neck) {
             neck.rotation.x = -breathCycle * 0.010 + targetNeckX;
