@@ -69,7 +69,9 @@ class TestGoogleServices(unittest.TestCase):
     @patch("googleapiclient.discovery.build")
     @patch.object(google_services, "get_credentials")
     def test_create_gmail_draft_mock(self, mock_creds, mock_build):
-        mock_creds.return_value = MagicMock()
+        mock_obj = MagicMock()
+        mock_obj.scopes = ["https://www.googleapis.com/auth/gmail.compose"]
+        mock_creds.return_value = mock_obj
         mock_service = MagicMock()
         mock_build.return_value = mock_service
         mock_service.users().drafts().create().execute.return_value = {"id": "d123"}

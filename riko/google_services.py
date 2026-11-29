@@ -25,33 +25,29 @@ def is_available() -> bool:
 
 
 def get_credentials():
-    """Retrieves valid user OAuth credentials from token.json or runs local OAuth consent."""
+    """Retrieves valid user OAuth credentials from token.json or refreshes them."""
     from google.auth.transport.requests import Request
     from google.oauth2.credentials import Credentials
-    from google_auth_oauthlib.flow import InstalledAppFlow
 
     creds = None
     if TOKEN_FILE.exists():
         try:
-            creds = Credentials.from_authorized_user_file(str(TOKEN_FILE), SCOPES)
+            # Load with token's authorized scopes so existing credentials never fail on new optional scopes
+            creds = Credentials.from_authorized_user_file(str(TOKEN_FILE))
         except Exception:
             creds = None
 
-    if not creds or not creds.valid:
-        if creds and creds.expired and creds.refresh_token:
+    if creds:
+        if creds.expired and creds.refresh_token:
             try:
                 creds.refresh(Request())
+                with open(str(TOKEN_FILE), "w", encoding="utf-8") as token_out:
+                    token_out.write(creds.to_json())
             except Exception:
                 creds = None
-        if not creds:
-            if not CREDENTIALS_FILE.exists():
-                return None
-            flow = InstalledAppFlow.from_client_secrets_file(str(CREDENTIALS_FILE), SCOPES)
-            creds = flow.run_local_server(port=0)
 
-        # Save credentials for future sessions
-        with open(str(TOKEN_FILE), "w", encoding="utf-8") as token_out:
-            token_out.write(creds.to_json())
+    if not creds or not creds.valid:
+        return None
 
     return creds
 
@@ -300,6 +296,10 @@ def create_gmail_draft(to_address: str, subject: str, body: str) -> str:
         return "Gmail is not connected yet, senpai! Place credentials.json in the folder first."
 
     try:
+        has_compose = any("compose" in s or "mail.google.com" in s for s in (creds.scopes or []))
+        if not has_compose:
+            return "Your Google account is currently connected with read-only permissions, senpai. Reading and triaging emails works, but to let me write drafts, compose scope needs to be granted."
+
         import base64
         from email.message import EmailMessage
         from googleapiclient.discovery import build
