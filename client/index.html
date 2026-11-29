@@ -304,6 +304,7 @@
       line-height: 1.4;
       max-width: 85%;
       word-break: break-word;
+      white-space: pre-wrap;
     }
     .chat-bubble.user {
       align-self: flex-end;
@@ -1066,6 +1067,15 @@
       chatMessages.appendChild(userBubble);
       chatMessages.scrollTop = chatMessages.scrollHeight;
 
+      // Thinking indicator
+      const typingBubble = document.createElement('div');
+      typingBubble.className = 'chat-bubble miso';
+      typingBubble.style.opacity = '0.7';
+      typingBubble.style.fontStyle = 'italic';
+      typingBubble.textContent = 'Miso is thinking... 💭';
+      chatMessages.appendChild(typingBubble);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+
       try {
         statusEl.textContent = 'Thinking...';
         const res = await fetch('/api/chat', {
@@ -1074,10 +1084,15 @@
           body: JSON.stringify({ text })
         });
         const data = await res.json();
+        if (typingBubble.parentNode) chatMessages.removeChild(typingBubble);
 
         const misoBubble = document.createElement('div');
         misoBubble.className = 'chat-bubble miso';
-        misoBubble.textContent = data.reply || data.raw || '...';
+        if (data.error) {
+          misoBubble.textContent = `H-Hey, an error happened: ${data.error}`;
+        } else {
+          misoBubble.textContent = data.reply || data.raw || "Hmph, I don't have much to say about that!";
+        }
 
         const meta = document.createElement('div');
         meta.className = 'chat-meta';
@@ -1101,6 +1116,11 @@
         }
         statusEl.textContent = '● Listening for Miso...';
       } catch (err) {
+        if (typingBubble.parentNode) chatMessages.removeChild(typingBubble);
+        const errBubble = document.createElement('div');
+        errBubble.className = 'chat-bubble miso';
+        errBubble.textContent = `Connection error: ${err.message || err}`;
+        chatMessages.appendChild(errBubble);
         console.error('Chat error:', err);
         statusEl.textContent = 'Chat error';
       }

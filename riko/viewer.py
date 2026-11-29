@@ -129,8 +129,9 @@ class _Handler(SimpleHTTPRequestHandler):
                     cfg = config.load_config()
                     raw_reply = llm.reply(user_msg, cfg)
                     parsed = tags.parse_reply_tags(raw_reply)
+                    clean_reply = parsed.clean_text if (parsed.clean_text and parsed.clean_text.strip()) else raw_reply
                     return self._send(json.dumps({
-                        "reply": parsed.clean_text,
+                        "reply": clean_reply,
                         "raw": raw_reply,
                         "emotion": parsed.emotion,
                         "intensity": parsed.intensity,
@@ -139,6 +140,8 @@ class _Handler(SimpleHTTPRequestHandler):
                         "sfx": parsed.sfx,
                     }).encode(), "application/json")
             except Exception as e:
+                import traceback
+                traceback.print_exc()
                 return self._send(json.dumps({"error": str(e)}).encode(), "application/json")
         elif self.path == "/api/memories":
             try:
