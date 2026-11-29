@@ -3,6 +3,8 @@ Enrolls senpai's face and recognizes whether the person in front of the camera
 is Utkarsh (senpai) or an unfamiliar stranger!
 """
 import base64
+import threading
+import time
 from typing import Optional, Tuple
 
 import cv2
@@ -12,6 +14,46 @@ from riko.config import ROOT
 
 FACE_CASCADE_PATH = (getattr(cv2, 'data', None) and getattr(cv2.data, 'haarcascades', '')) + "haarcascade_frontalface_default.xml"
 ENROLLED_FACE_PATH = ROOT / "character_files" / "senpai_face.jpg"
+
+_gaze_lock = threading.RLock()
+_gaze_state = {
+    "zone": "centered",
+    "is_staring": False,
+    "stare_duration": 0.0,
+    "confidence": 0.0,
+    "last_updated": 0.0
+}
+
+
+def get_gaze_state() -> dict:
+    """Returns current estimated eye gaze zone and stare status."""
+    with _gaze_lock:
+        return dict(_gaze_state)
+
+
+def update_gaze_from_frame(frame: np.ndarray):
+    """Analyzes user gaze direction & prolonged stare from latest webcam frame."""
+    global _gaze_state
+    if frame is None:
+        return
+    now = time.time()
+    try:
+        status = identify_person_in_frame(frame)
+        with _gaze_lock:
+            if "senpai_recognized" in status or "face_detected" in status:
+                dt = min(1.0, now - _gaze_state["last_updated"]) if _gaze_state["last_updated"] > 0 else 0.5
+                _gaze_state["stare_duration"] += dt
+                _gaze_state["zone"] = "at_miso"
+                _gaze_state["confidence"] = 0.85
+                if _gaze_state["stare_duration"] >= 3.5:
+                    _gaze_state["is_staring"] = True
+            else:
+                _gaze_state["stare_duration"] = max(0.0, _gaze_state["stare_duration"] - 0.5)
+                _gaze_state["is_staring"] = False
+                _gaze_state["zone"] = "looking_away"
+            _gaze_state["last_updated"] = now
+    except Exception:
+        pass
 
 
 def has_enrolled_face() -> bool:
@@ -30,15 +72,21 @@ def get_enrolled_face_b64() -> Optional[str]:
 def enroll_face() -> Tuple[bool, str]:
     """Captures a webcam frame and saves senpai's face."""
     try:
-        cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-        if not cap.isOpened():
-            return False, "Could not access the webcam camera to see your face, senpai!"
-
-        # Warm up camera
+        from riko import vision_observer
         frame = None
-        for _ in range(8):
-            ret, frame = cap.read()
-        cap.release()
+        if vision_observer.is_active():
+            frame = vision_observer.get_latest_frame()
+
+        if frame is None:
+            cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+            if not cap.isOpened():
+                cap = cv2.VideoCapture(0)
+            if not cap.isOpened():
+                return False, "Could not access the webcam camera to see your face, senpai!"
+
+            for _ in range(8):
+                ret, frame = cap.read()
+            cap.release()
 
         if frame is None:
             return False, "Failed to capture an image from the webcam."
@@ -120,18 +168,24 @@ def start_proactive_face_greeting(cfg: dict):
                 continue
 
             try:
-                cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-                if not cap.isOpened():
-                    continue
-
+                from riko import vision_observer, memory
                 frame = None
-                for _ in range(2):
-                    ret, frame = cap.read()
-                cap.release()
+                if vision_observer.is_active():
+                    frame = vision_observer.get_latest_frame()
+
+                if frame is None:
+                    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+                    if not cap.isOpened():
+                        cap = cv2.VideoCapture(0)
+                    if cap.isOpened():
+                        for _ in range(2):
+                            ret, frame = cap.read()
+                        cap.release()
 
                 if frame is None:
                     continue
 
+                update_gaze_from_frame(frame)
                 status = identify_person_in_frame(frame)
                 now = time.time()
 
@@ -176,12 +230,17 @@ def start_proactive_face_greeting(cfg: dict):
                     if now - last_stranger_time > 180:
                         last_stranger_time = now
                         print(f"\n[face_id] Unfamiliar face detected at desk ({status})! Alerting...")
+                        memory.add_episode(
+                            f"Stranger detected in camera view ({status}). Miso issued security alert.",
+                            emotion="angry",
+                            tags=["security", "stranger", "guard"]
+                        )
                         prompt = (
-                            "[System Event: An unfamiliar stranger just appeared in front of the webcam camera at Senpai's desk! "
-                            "Challenge the stranger suspiciously in 1 short sentence: 'Who are you?! Where is senpai?!']"
+                            "[System Event: An unfamiliar stranger just appeared in front of the webcam camera at Utkarsh's desk! "
+                            "Challenge the stranger suspiciously and sternly in 1 sentence: 'Who are you?! Where is Utkarsh?!']"
                         )
                         raw_answer = llm.reply(prompt, cfg)
-                        parsed = tags.parse_reply_tags(raw_answer, default_emotion="surprised")
+                        parsed = tags.parse_reply_tags(raw_answer, default_emotion="angry")
                         print(f"[{parsed.emotion.upper()}:{parsed.intensity}] Riko (alert): {parsed.clean_text}")
                         wav = tts.speak(parsed.clean_text, cfg)
                         viewer.play(wav, emotion=parsed.emotion, intensity=parsed.intensity, gesture=parsed.gesture, text=parsed.clean_text)

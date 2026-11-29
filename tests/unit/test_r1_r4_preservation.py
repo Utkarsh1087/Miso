@@ -26,6 +26,18 @@ class TestR1R4Preservation(unittest.TestCase):
                 "check_calendar",
                 "check_emails",
                 "control_room_lighting",
+                "get_light_status",
+                "create_calendar_event",
+                "switch_outfit",
+                "run_sandboxed_utility",
+                "start_focus_mode",
+                "answer_flashcard",
+                "present_briefing_deck",
+                "advance_briefing_slide",
+                "triage_emails",
+                "create_gmail_draft",
+                "play_chess_move",
+                "defuse_ktane_module",
             },
         )
 
@@ -77,6 +89,12 @@ class TestR1R4Preservation(unittest.TestCase):
         self.assertIn("vrm.lookAt", html)
         for state in ("'walk'", "'sit'", "'dance'", "'stretch'", "'spin'", "'headpat'", "'poke'"):
             self.assertIn(state, html)
+        self.assertIn("btn-hologram", html)
+        self.assertIn("toggleHologramMode", html)
+        self.assertIn("isHologramMode", html)
+        self.assertIn("btn-chat", html)
+        self.assertIn("btn-memories", html)
+        self.assertIn("btn-sfx", html)
 
 
 if __name__ == "__main__":

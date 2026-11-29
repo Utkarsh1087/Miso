@@ -44,27 +44,37 @@ def stop_sentry():
 
 def _sentry_loop(cfg: dict):
     global _last_alert_time, _sentry_active
-    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
-    if not cap.isOpened():
-        print("[sentry error] Could not access webcam for sentry mode.")
-        _sentry_active = False
-        return
+    from riko import face_id, heartbeat, viewer, vision_observer
 
-    # Warmup camera
-    for _ in range(5):
-        cap.read()
+    cap = None
+    if not vision_observer.is_active():
+        cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+        if not cap.isOpened():
+            cap = cv2.VideoCapture(0)
+        if not cap.isOpened():
+            print("[sentry error] Could not access webcam for sentry mode.")
+            _sentry_active = False
+            return
+        for _ in range(5):
+            cap.read()
 
     prev_gray = None
     motion_counter = 0
 
     try:
-        from riko import face_id, heartbeat, viewer
-
         while _sentry_active:
-            ret, frame = cap.read()
-            if not ret:
-                time.sleep(0.5)
-                continue
+            if vision_observer.is_active():
+                frame = vision_observer.get_latest_frame()
+                if frame is None:
+                    time.sleep(0.2)
+                    continue
+            else:
+                if cap is None or not cap.isOpened():
+                    cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+                ret, frame = cap.read()
+                if not ret:
+                    time.sleep(0.5)
+                    continue
 
             # Do not interrupt if Riko is speaking or user is currently in a voice turn
             if viewer.is_playing() or heartbeat.is_busy():
@@ -122,7 +132,8 @@ def _sentry_loop(cfg: dict):
 
             time.sleep(0.35)
     finally:
-        cap.release()
+        if cap is not None:
+            cap.release()
 
 
 def _analyze_and_alert(image_b64: str, cfg: dict, person_status: str = ""):

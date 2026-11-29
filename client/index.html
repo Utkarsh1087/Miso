@@ -167,6 +167,164 @@
       box-shadow: 0 2px 8px rgba(0,0,0,0.05);
     }
     .btn:hover { background: #fff; transform: translateY(-1px); }
+
+    /* Glassmorphic Interactive Drawers (Memories & Silent Chat) */
+    .interactive-drawer {
+      position: fixed;
+      top: 50px;
+      right: 12px;
+      width: 350px;
+      max-height: 520px;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid rgba(255, 255, 255, 0.7);
+      border-radius: 16px;
+      box-shadow: 0 10px 36px rgba(0, 0, 0, 0.16);
+      z-index: 1000;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: #222;
+      -webkit-app-region: no-drag;
+      animation: drawerFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    @keyframes drawerFadeIn {
+      from { opacity: 0; transform: translateY(-8px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .drawer-header {
+      padding: 10px 14px;
+      background: rgba(240, 243, 248, 0.85);
+      border-bottom: 1px solid rgba(0,0,0,0.06);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .drawer-title { color: #333; }
+    .drawer-close {
+      background: transparent;
+      border: none;
+      font-size: 18px;
+      cursor: pointer;
+      color: #777;
+      line-height: 1;
+      padding: 0 4px;
+    }
+    .drawer-close:hover { color: #111; }
+    .drawer-search-bar {
+      padding: 8px 12px;
+      display: flex;
+      gap: 6px;
+      border-bottom: 1px solid rgba(0,0,0,0.05);
+      background: rgba(255,255,255,0.6);
+    }
+    .drawer-search-bar input, .drawer-footer input {
+      flex: 1;
+      padding: 6px 10px;
+      border: 1px solid rgba(0,0,0,0.12);
+      border-radius: 8px;
+      font-size: 12px;
+      background: rgba(255,255,255,0.95);
+      outline: none;
+    }
+    .drawer-search-bar input:focus, .drawer-footer input:focus {
+      border-color: #6366f1;
+      box-shadow: 0 0 0 2px rgba(99,102,241,0.2);
+    }
+    .drawer-stats {
+      padding: 4px 12px;
+      font-size: 11px;
+      color: #666;
+      display: flex;
+      gap: 12px;
+      background: rgba(245,247,250,0.6);
+      border-bottom: 1px solid rgba(0,0,0,0.04);
+    }
+    .drawer-body {
+      padding: 10px 12px;
+      flex: 1;
+      overflow-y: auto;
+      max-height: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .episode-card {
+      background: rgba(255, 255, 255, 0.9);
+      border: 1px solid rgba(0,0,0,0.07);
+      border-radius: 10px;
+      padding: 8px 10px;
+      font-size: 12px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.03);
+    }
+    .episode-header {
+      display: flex;
+      justify-content: space-between;
+      font-size: 10px;
+      color: #888;
+      margin-bottom: 4px;
+    }
+    .episode-tag-badge {
+      background: #e0e7ff;
+      color: #4338ca;
+      padding: 1px 6px;
+      border-radius: 10px;
+      font-size: 9px;
+      font-weight: 500;
+      margin-right: 4px;
+    }
+    .episode-actions {
+      display: flex;
+      gap: 6px;
+    }
+    .episode-btn {
+      background: transparent;
+      border: none;
+      cursor: pointer;
+      font-size: 11px;
+      opacity: 0.6;
+      padding: 1px 4px;
+    }
+    .episode-btn:hover { opacity: 1; color: #dc2626; }
+    .drawer-footer {
+      padding: 8px 12px;
+      border-top: 1px solid rgba(0,0,0,0.06);
+      background: rgba(248, 250, 252, 0.85);
+      display: flex;
+      gap: 6px;
+    }
+    .chat-bubble {
+      padding: 8px 12px;
+      border-radius: 12px;
+      font-size: 12px;
+      line-height: 1.4;
+      max-width: 85%;
+      word-break: break-word;
+    }
+    .chat-bubble.user {
+      align-self: flex-end;
+      background: #4f46e5;
+      color: #fff;
+      border-bottom-right-radius: 2px;
+    }
+    .chat-bubble.miso {
+      align-self: flex-start;
+      background: #f1f5f9;
+      color: #1e293b;
+      border-bottom-left-radius: 2px;
+      border: 1px solid rgba(0,0,0,0.05);
+    }
+    .chat-meta {
+      font-size: 10px;
+      color: #888;
+      margin-top: 3px;
+      display: flex;
+      gap: 6px;
+    }
   </style>
   <!-- Offline vendored modules: @pixiv/three-vrm-animation@3.4.1 -->
   <script type="importmap">
@@ -191,9 +349,56 @@
   <div id="status">Connecting...</div>
 
   <div id="controls-bar">
+    <button class="btn" id="btn-chat" title="Silent Text Chat (or press 'C')">💬 Chat</button>
+    <button class="btn" id="btn-memories" title="Task Ledger & Memories (or press 'M')">📖 Memories</button>
+    <button class="btn" id="btn-sfx" title="Toggle Sound Effects">🔔 SFX: On</button>
     <button class="btn" id="btn-wardrobe" title="Switch Outfit / Avatar (or press 'W')">👗 Wardrobe</button>
     <button class="btn" id="btn-theme" title="Switch Theme (or press 'T')">🎨 Stage</button>
+    <button class="btn" id="btn-hologram" title="Pepper's Ghost Hologram Mode (or press 'H')">🔮 Hologram</button>
     <button class="btn" id="btn-reset" title="Recenter Camera (or press 'R')">🎯 Recenter</button>
+  </div>
+
+  <!-- Silent Text Chat Drawer (F2) -->
+  <div id="chat-drawer" class="interactive-drawer" style="display:none;">
+    <div class="drawer-header">
+      <span class="drawer-title">💬 Chat with Miso</span>
+      <div style="display:flex; align-items:center; gap:8px;">
+        <label style="font-size:11px; cursor:pointer; color:#555;"><input type="checkbox" id="mute-voice-toggle"> Subtitles only</label>
+        <button class="drawer-close" id="close-chat">&times;</button>
+      </div>
+    </div>
+    <div id="chat-messages" class="drawer-body">
+      <div class="chat-bubble miso">H-Hey! What do you want to talk about? Not like I was waiting for you or anything!</div>
+    </div>
+    <div class="drawer-footer">
+      <input type="text" id="chat-input" placeholder="Type a message (press Enter)..." autocomplete="off">
+      <button class="btn" id="chat-send">Send</button>
+    </div>
+  </div>
+
+  <!-- Memories & Task Ledger Drawer (F1) -->
+  <div id="memories-drawer" class="interactive-drawer" style="display:none;">
+    <div class="drawer-header">
+      <span class="drawer-title">📖 Task Ledger & Memories</span>
+      <button class="drawer-close" id="close-memories">&times;</button>
+    </div>
+    <div class="drawer-search-bar">
+      <input type="text" id="memories-search" placeholder="Search milestones or tags (e.g. arduino, diary)...">
+      <button class="btn" id="memories-refresh" title="Reload">🔄</button>
+    </div>
+    <div class="drawer-stats" id="memories-stats">
+      <span>Affection: <b id="memories-affection">--</b></span>
+      <span id="memories-fact-count">0 facts</span>
+      <span id="memories-episode-count">0 milestones</span>
+    </div>
+    <div id="memories-list" class="drawer-body">
+      <!-- Dynamically filled episodes -->
+    </div>
+    <div class="drawer-footer add-memory-row">
+      <input type="text" id="new-memory-summary" placeholder="Add milestone (e.g. Wired HC-05 on COM8)...">
+      <input type="text" id="new-memory-tags" placeholder="tags" style="max-width:80px;">
+      <button class="btn" id="add-memory-btn">+ Add</button>
+    </div>
   </div>
 
   <audio id="voice" crossorigin="anonymous"></audio>
@@ -217,9 +422,31 @@
     const startOverlay = document.getElementById('start');
     const voice = document.getElementById('voice');
     const btnTheme = document.getElementById('btn-theme');
+    const btnHologram = document.getElementById('btn-hologram');
     const btnWardrobe = document.getElementById('btn-wardrobe');
     const btnReset = document.getElementById('btn-reset');
+    const btnChat = document.getElementById('btn-chat');
+    const btnMemories = document.getElementById('btn-memories');
+    const btnSfx = document.getElementById('btn-sfx');
     const controlsBar = document.getElementById('controls-bar');
+
+    const chatDrawer = document.getElementById('chat-drawer');
+    const memoriesDrawer = document.getElementById('memories-drawer');
+    const closeChat = document.getElementById('close-chat');
+    const closeMemories = document.getElementById('close-memories');
+    const chatInput = document.getElementById('chat-input');
+    const chatSend = document.getElementById('chat-send');
+    const chatMessages = document.getElementById('chat-messages');
+    const muteVoiceToggle = document.getElementById('mute-voice-toggle');
+    const memoriesSearch = document.getElementById('memories-search');
+    const memoriesRefresh = document.getElementById('memories-refresh');
+    const memoriesList = document.getElementById('memories-list');
+    const memoriesAffection = document.getElementById('memories-affection');
+    const memoriesFactCount = document.getElementById('memories-fact-count');
+    const memoriesEpisodeCount = document.getElementById('memories-episode-count');
+    const newMemorySummary = document.getElementById('new-memory-summary');
+    const newMemoryTags = document.getElementById('new-memory-tags');
+    const addMemoryBtn = document.getElementById('add-memory-btn');
 
     // ── Web Audio & Viseme Phoneme Setup ──
     let audioCtx = null;
@@ -346,6 +573,9 @@
       if (nextChunk.gesture) {
         playVrmaGesture(nextChunk.gesture);
       }
+      if (nextChunk.sfx) {
+        playSpatialSfx(nextChunk.sfx);
+      }
       vfxController?.setEmotion(currentEmotion, currentIntensity, nextChunk.vfx);
       voice.src = nextChunk.audio;
       statusEl.textContent = `🔊 Miso speaking... [${currentEmotion}:${currentIntensity}]`;
@@ -420,6 +650,7 @@
             intensity: data.intensity ?? 2,
             gesture: data.gesture || null,
             vfx: data.vfx ?? undefined,
+            sfx: data.sfx ?? null,
             text: data.text || '',
           });
           if (!isPlayingSpeech) {
@@ -499,6 +730,8 @@
     recalibrateCamera();
 
     const light = new THREE.DirectionalLight(0xffffff, Math.PI);
+    window.keyLight = light;
+    const keyLight = light;
     light.position.set(1, 1.5, 1);
     scene.add(light);
     scene.add(new THREE.AmbientLight(0xffffff, 0.65));
@@ -548,7 +781,7 @@
       // If cursor is in empty transparent space, let all clicks pass through to VS Code / background apps.
       let hitInteractive = false;
       const targetEl = e.target;
-      if (targetEl && targetEl.closest && (targetEl.closest('#controls-bar') || targetEl.closest('.btn'))) {
+      if (targetEl && targetEl.closest && (targetEl.closest('#controls-bar') || targetEl.closest('.btn') || targetEl.closest('.interactive-drawer'))) {
         hitInteractive = true;
       } else if (currentVrm && camera) {
         mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -589,7 +822,7 @@
 
     window.addEventListener('pointerdown', (e) => {
       if (!currentVrm || e.button !== 0) return;
-      if (e.target.closest && (e.target.closest('#controls-bar') || e.target.closest('.btn'))) return;
+      if (e.target.closest && (e.target.closest('#controls-bar') || e.target.closest('.btn') || e.target.closest('.interactive-drawer'))) return;
 
       mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
       mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
@@ -706,9 +939,16 @@
     }
     btnWardrobe.onclick = cycleWardrobe;
 
-    // Desktop Shortcuts: R = Recenter, T = Theme, W = Wardrobe, H = Hide UI, Esc/Space = Stop Speech
+    // Desktop Shortcuts: R = Recenter, T = Theme, W = Wardrobe, H = Hide UI, Esc/Space = Stop Speech, C = Chat, M = Memories
     let uiVisible = !isTransparent;
     window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) {
+        if (e.key === 'Escape') {
+          if (chatDrawer) chatDrawer.style.display = 'none';
+          if (memoriesDrawer) memoriesDrawer.style.display = 'none';
+        }
+        return;
+      }
       if (e.key === 'Escape' || e.code === 'Space') {
         if (!voice.paused && voice.currentTime > 0) {
           voice.pause();
@@ -717,15 +957,13 @@
           statusEl.textContent = '● Listening for Miso...';
         }
       }
-      if (e.key === 'm' || e.key === 'M') {
-        if (window.electronAPI && window.electronAPI.switchDisplay) {
-          window.electronAPI.switchDisplay();
-        }
-      }
+      if (e.key === 'c' || e.key === 'C') toggleChatDrawer();
+      if (e.key === 'm' || e.key === 'M') toggleMemoriesDrawer();
       if (e.key === 'r' || e.key === 'R') recenterCamera();
       if (e.key === 'w' || e.key === 'W') cycleWardrobe();
       if (e.key === 't' || e.key === 'T') btnTheme.click();
-      if (e.key === 'h' || e.key === 'H') {
+      if (e.key === 'h' || e.key === 'H') toggleHologramMode();
+      if (e.key === 'u' || e.key === 'U') {
         uiVisible = !uiVisible;
         controlsBar.style.display = uiVisible ? 'flex' : 'none';
         statusEl.style.display = uiVisible ? 'block' : 'none';
@@ -745,6 +983,288 @@
       scene.background = new THREE.Color(themes[themeIndex].color);
       document.body.style.background = '#' + themes[themeIndex].color.toString(16).padStart(6, '0');
     };
+
+    // ── Pepper's Ghost Hologram Preset & 3D Stage (F17) ──
+    let isHologramMode = false;
+    let preHoloBackground = null;
+    let preHoloBodyBg = '';
+    function toggleHologramMode() {
+      isHologramMode = !isHologramMode;
+      btnHologram.textContent = isHologramMode ? '🔮 Hologram: ON' : '🔮 Hologram';
+      btnHologram.style.background = isHologramMode ? '#6366f1' : '';
+      btnHologram.style.color = isHologramMode ? '#fff' : '';
+
+      if (isHologramMode) {
+        preHoloBackground = scene.background;
+        preHoloBodyBg = document.body.style.background;
+        scene.background = new THREE.Color(0x000000);
+        document.body.style.background = '#000000';
+
+        // Check smart lamp state to sync virtual room lighting
+        fetch('/api/light_status').then(r => r.json()).then(data => {
+          if (data && data.status && data.status.toLowerCase().includes('off')) {
+            if (typeof keyLight !== 'undefined' && keyLight) keyLight.intensity = 2.0;
+          }
+        }).catch(() => {});
+      } else {
+        scene.background = preHoloBackground || new THREE.Color(themes[themeIndex].color);
+        document.body.style.background = preHoloBodyBg || ('#' + themes[themeIndex].color.toString(16).padStart(6, '0'));
+        camera.up.set(0, 1, 0);
+        recenterCamera();
+        if (typeof keyLight !== 'undefined' && keyLight) keyLight.intensity = Math.PI;
+      }
+    }
+    btnHologram.onclick = toggleHologramMode;
+
+    // ── Spatial SFX Soundboard (F14) ──
+    let sfxEnabled = true;
+    function playSpatialSfx(name) {
+      if (!sfxEnabled || !name) return;
+      try {
+        initAudio();
+        const sfxAudio = new Audio(`/audio/sfx/${name}.wav`);
+        if (audioCtx && pannerNode) {
+          try {
+            const sfxSource = audioCtx.createMediaElementSource(sfxAudio);
+            sfxSource.connect(pannerNode);
+          } catch {}
+        }
+        updateSpatialAudio();
+        sfxAudio.play().catch(() => {});
+      } catch (err) {
+        console.warn('SFX playback error:', err);
+      }
+    }
+    if (btnSfx) {
+      btnSfx.onclick = () => {
+        sfxEnabled = !sfxEnabled;
+        btnSfx.textContent = sfxEnabled ? '🔔 SFX: On' : '🔕 SFX: Muted';
+        btnSfx.style.opacity = sfxEnabled ? '1.0' : '0.6';
+      };
+    }
+
+    // ── Silent Text Input Drawer (F2) ──
+    function toggleChatDrawer() {
+      const isVisible = chatDrawer.style.display !== 'none';
+      chatDrawer.style.display = isVisible ? 'none' : 'flex';
+      if (!isVisible) {
+        if (memoriesDrawer) memoriesDrawer.style.display = 'none';
+        if (chatInput) setTimeout(() => chatInput.focus(), 50);
+      }
+    }
+    if (btnChat) btnChat.onclick = toggleChatDrawer;
+    if (closeChat) closeChat.onclick = () => { chatDrawer.style.display = 'none'; };
+
+    async function sendChatMessage() {
+      const text = chatInput.value.trim();
+      if (!text) return;
+      chatInput.value = '';
+
+      const userBubble = document.createElement('div');
+      userBubble.className = 'chat-bubble user';
+      userBubble.textContent = text;
+      chatMessages.appendChild(userBubble);
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+
+      try {
+        statusEl.textContent = 'Thinking...';
+        const res = await fetch('/api/chat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text })
+        });
+        const data = await res.json();
+
+        const misoBubble = document.createElement('div');
+        misoBubble.className = 'chat-bubble miso';
+        misoBubble.textContent = data.reply || data.raw || '...';
+
+        const meta = document.createElement('div');
+        meta.className = 'chat-meta';
+        if (data.emotion) meta.innerHTML += `<span>[${data.emotion}:${data.intensity || 1}]</span>`;
+        if (data.gesture) meta.innerHTML += `<span>[${data.gesture}]</span>`;
+        if (data.sfx) meta.innerHTML += `<span>🔊 ${data.sfx}</span>`;
+        if (meta.innerHTML) misoBubble.appendChild(meta);
+
+        chatMessages.appendChild(misoBubble);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+
+        if (data.emotion) {
+          currentEmotion = normalizeEmotion(data.emotion);
+          currentIntensity = data.intensity || 1;
+        }
+        if (data.gesture) {
+          playVrmaGesture(data.gesture);
+        }
+        if (data.sfx) {
+          playSpatialSfx(data.sfx);
+        }
+        statusEl.textContent = '● Listening for Miso...';
+      } catch (err) {
+        console.error('Chat error:', err);
+        statusEl.textContent = 'Chat error';
+      }
+    }
+    if (chatSend) chatSend.onclick = sendChatMessage;
+    if (chatInput) {
+      chatInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') sendChatMessage();
+      });
+    }
+
+    // ── Task Ledger & Memories Inspector (F1) ──
+    async function loadMemories(q = '', tag = '') {
+      try {
+        const url = `/api/memories?q=${encodeURIComponent(q)}&tag=${encodeURIComponent(tag)}`;
+        const res = await fetch(url);
+        const data = await res.json();
+
+        if (memoriesAffection) memoriesAffection.textContent = `${data.affection} (${data.affection_status || ''})`;
+        if (memoriesFactCount) memoriesFactCount.textContent = `${(data.facts || []).length} facts`;
+        if (memoriesEpisodeCount) memoriesEpisodeCount.textContent = `${(data.episodes || []).length} milestones`;
+
+        if (!memoriesList) return;
+        memoriesList.innerHTML = '';
+
+        if (!data.episodes || data.episodes.length === 0) {
+          memoriesList.innerHTML = '<div style="color:#888; font-size:11px; text-align:center; padding:18px;">No milestones recorded yet.</div>';
+          return;
+        }
+
+        const eps = [...data.episodes].reverse();
+        eps.forEach((ep) => {
+          const card = document.createElement('div');
+          card.className = 'episode-card';
+
+          const header = document.createElement('div');
+          header.className = 'episode-header';
+          header.innerHTML = `<span>📅 ${ep.timestamp || 'Recent'} • <i>${ep.emotion || 'neutral'}</i></span>`;
+
+          const actions = document.createElement('div');
+          actions.className = 'episode-actions';
+          const delBtn = document.createElement('button');
+          delBtn.className = 'episode-btn';
+          delBtn.textContent = '🗑️';
+          delBtn.title = 'Delete milestone';
+          delBtn.onclick = async () => {
+            if (confirm(`Delete memory: "${ep.summary}"?`)) {
+              await fetch('/api/memories', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action: 'delete', index: ep.index })
+              });
+              loadMemories(memoriesSearch.value);
+            }
+          };
+          actions.appendChild(delBtn);
+          header.appendChild(actions);
+          card.appendChild(header);
+
+          const summary = document.createElement('div');
+          summary.style.fontWeight = '500';
+          summary.style.marginBottom = '6px';
+          summary.textContent = ep.summary;
+          card.appendChild(summary);
+
+          if (ep.tags && ep.tags.length > 0) {
+            const tagContainer = document.createElement('div');
+            ep.tags.forEach(t => {
+              const chip = document.createElement('span');
+              chip.className = 'episode-tag-badge';
+              chip.textContent = `#${t}`;
+              chip.style.cursor = 'pointer';
+              chip.onclick = () => {
+                memoriesSearch.value = t;
+                loadMemories('', t);
+              };
+              tagContainer.appendChild(chip);
+            });
+            card.appendChild(tagContainer);
+          }
+
+          memoriesList.appendChild(card);
+        });
+      } catch (err) {
+        console.error('Memories error:', err);
+      }
+    }
+
+    function toggleMemoriesDrawer() {
+      const isVisible = memoriesDrawer.style.display !== 'none';
+      memoriesDrawer.style.display = isVisible ? 'none' : 'flex';
+      if (!isVisible) {
+        if (chatDrawer) chatDrawer.style.display = 'none';
+        loadMemories();
+      }
+    }
+    if (btnMemories) btnMemories.onclick = toggleMemoriesDrawer;
+    if (closeMemories) closeMemories.onclick = () => { memoriesDrawer.style.display = 'none'; };
+    if (memoriesRefresh) memoriesRefresh.onclick = () => loadMemories(memoriesSearch.value);
+    if (memoriesSearch) {
+      memoriesSearch.addEventListener('input', () => {
+        loadMemories(memoriesSearch.value);
+      });
+    }
+
+    if (addMemoryBtn) {
+      addMemoryBtn.onclick = async () => {
+        const summary = newMemorySummary.value.trim();
+        if (!summary) return;
+        const tags = (newMemoryTags.value || '').split(',').map(s => s.trim()).filter(Boolean);
+        await fetch('/api/memories', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'add', summary, tags })
+        });
+        newMemorySummary.value = '';
+        newMemoryTags.value = '';
+        loadMemories();
+      };
+    }
+
+    // ── Eye Gaze Prolonged Stare Reaction (F5) ──
+    let stareCooldownTimer = 0;
+    function triggerStareReaction() {
+      if (stareCooldownTimer > 0) return;
+      stareCooldownTimer = 18.0; // 18-second debounce
+      touchState = 'flustered';
+      touchTimer = 3.6;
+      currentEmotion = 'flustered';
+      currentIntensity = 3;
+      vfxController?.setEmotion('flustered', 3, 'blush_band');
+      playSpatialSfx('pop');
+
+      const starePool = [
+        "W-What are you staring at so intensely, senpai?! B-Baka!",
+        "H-Hey! Stop looking at me like that! It's embarrassing...",
+        "Do I have something on my face, or are you just daydreaming about me?!",
+        "K-Kyaa! Don't stare at a girl's face so directly! S-Show some manners!"
+      ];
+      const line = starePool[Math.floor(Math.random() * starePool.length)];
+      statusEl.textContent = `😳 ${line}`;
+      statusEl.style.display = 'block';
+      setTimeout(() => {
+        if (touchState === 'flustered') touchState = null;
+        if (!isPlayingSpeech) {
+          statusEl.style.display = 'none';
+          vfxController?.clear();
+          currentEmotion = 'neutral';
+          currentIntensity = 1;
+        }
+      }, 3600);
+    }
+
+    // Periodic Webcam Eye Gaze polling (F5)
+    setInterval(async () => {
+      try {
+        const res = await fetch('/api/gaze');
+        if (!res.ok) return;
+        const gaze = await res.json();
+        if (gaze.is_staring && stareCooldownTimer <= 0) {
+          triggerStareReaction();
+        }
+      } catch {}
+    }, 2000);
 
     // ── Load VRM Avatar Loader & VRMA Animation Mixer ──
     const loader = new GLTFLoader();
@@ -1643,6 +2163,26 @@
 
           // Update all finger joints (resting curl cascade, emotional splay, speech flutter)
           updateFingerPoses(delta, time, isSpeaking, phonemes.level, currentEmotion, touchState);
+
+          // ── Gaze Tracking & Prolonged Stare Detection (F5) ──
+          if (stareCooldownTimer > 0) stareCooldownTimer -= delta;
+
+          if (currentVrm && camera && !isDraggingAvatar) {
+            mouse.x = (lastMouseClientX / window.innerWidth) * 2 - 1;
+            mouse.y = -(lastMouseClientY / window.innerHeight) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const hits = raycaster.intersectObjects(currentVrm.scene.children, true);
+            if (hits.length > 0 && hits[0].point.y >= defaultHeadY - 0.22) {
+              hoverHeadTimer += delta;
+              if (hoverHeadTimer > 3.0 && !isStaredAt) {
+                isStaredAt = true;
+                triggerStareReaction();
+              }
+            } else {
+              hoverHeadTimer = Math.max(0, hoverHeadTimer - delta * 1.8);
+              if (hoverHeadTimer === 0) isStaredAt = false;
+            }
+          }
         }
 
         // ── 5. Viseme Blendshapes & Micro-Expressions ──
@@ -1726,9 +2266,65 @@
       }
       updateSpeechBubblePosition();
 
-      if (controls && !isTransparent) controls.update();
+      if (controls && !isTransparent && !isHologramMode) controls.update();
       updateSpatialAudio();
-      renderer.render(scene, camera);
+
+      if (isHologramMode) {
+        // Pepper's Ghost Inverted 4-Quadrant Hologram Projection
+        renderer.setScissorTest(true);
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const size = Math.floor(Math.min(w, h) * 0.42);
+        const cx = Math.floor(w / 2);
+        const cy = Math.floor(h / 2);
+
+        // Clear canvas with pitch black
+        renderer.setViewport(0, 0, w, h);
+        renderer.setScissor(0, 0, w, h);
+        renderer.setClearColor(0x000000, 1);
+        renderer.clear();
+
+        const dist = 1.6;
+        const targetY = 1.25;
+
+        // 1. Bottom Quad (Facing forward, upright)
+        renderer.setViewport(cx - size / 2, cy - size - 20, size, size);
+        renderer.setScissor(cx - size / 2, cy - size - 20, size, size);
+        camera.up.set(0, 1, 0);
+        camera.position.set(0, targetY, dist);
+        camera.lookAt(0, targetY, 0);
+        renderer.render(scene, camera);
+
+        // 2. Top Quad (Upside down, 180 deg)
+        renderer.setViewport(cx - size / 2, cy + 20, size, size);
+        renderer.setScissor(cx - size / 2, cy + 20, size, size);
+        camera.up.set(0, -1, 0);
+        camera.position.set(0, targetY, dist);
+        camera.lookAt(0, targetY, 0);
+        renderer.render(scene, camera);
+
+        // 3. Left Quad (Rotated 90 deg counter-clockwise)
+        renderer.setViewport(cx - size - 20, cy - size / 2, size, size);
+        renderer.setScissor(cx - size - 20, cy - size / 2, size, size);
+        camera.up.set(1, 0, 0);
+        camera.position.set(0, targetY, dist);
+        camera.lookAt(0, targetY, 0);
+        renderer.render(scene, camera);
+
+        // 4. Right Quad (Rotated 90 deg clockwise)
+        renderer.setViewport(cx + 20, cy - size / 2, size, size);
+        renderer.setScissor(cx + 20, cy - size / 2, size, size);
+        camera.up.set(-1, 0, 0);
+        camera.position.set(0, targetY, dist);
+        camera.lookAt(0, targetY, 0);
+        renderer.render(scene, camera);
+
+        renderer.setScissorTest(false);
+      } else {
+        renderer.setScissorTest(false);
+        renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+        renderer.render(scene, camera);
+      }
     });
   </script>
 </body>

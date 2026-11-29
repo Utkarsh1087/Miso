@@ -1,0 +1,37 @@
+[
+  {
+    "id": 1,
+    "topic": "cs",
+    "question": "What is the time complexity of searching in a balanced Binary Search Tree (BST)?",
+    "answer": "O(log n)",
+    "keywords": ["o(log n)", "log n", "logn", "logarithmic"]
+  },
+  {
+    "id": 2,
+    "topic": "cs",
+    "question": "Which HTTP status code indicates 'Not Found'?",
+    "answer": "404",
+    "keywords": ["404"]
+  },
+  {
+    "id": 3,
+    "topic": "cs",
+    "question": "In Python, which built-in function returns the memory address or identity of an object?",
+    "answer": "id()",
+    "keywords": ["id", "id()"]
+  },
+  {
+    "id": 4,
+    "topic": "general",
+    "question": "What is the capital of Japan?",
+    "answer": "Tokyo",
+    "keywords": ["tokyo"]
+  },
+  {
+    "id": 5,
+    "topic": "hardware",
+    "question": "What standard baud rate is commonly used for HC-05 Bluetooth modules by default?",
+    "answer": "9600",
+    "keywords": ["9600", "9600 baud"]
+  }
+]

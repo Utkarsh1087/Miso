@@ -22,6 +22,10 @@ alarms.json
 episodes.json
 client/audio/*.wav
 !client/audio/.gitkeep
+!client/audio/sfx/*.wav
 screenshots/*.png
 *.tmp
 *.log
+miso/
+sandbox/*.py
+!sandbox/.gitkeep

@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 
-from riko import alarms, asr, heartbeat, hotkeys, llm, memory, tags, telegram_bot, tts, viewer, vision_observer, voice_id
+from riko import alarms, asr, face_id, heartbeat, hotkeys, llm, memory, tags, telegram_bot, tts, viewer, vision_observer, voice_id
 from riko.config import load_config
 
 
@@ -51,6 +51,7 @@ def main():
     telegram_bot.start_telegram_bridge(cfg)
     alarms.start(cfg)
     vision_observer.start(cfg)
+    face_id.start_proactive_face_greeting(cfg)
     print(f"• Status: Ready & listening...\n", flush=True)
 
     # Setup global hotkeys: Ctrl+Alt+R (Screen Vision) and Ctrl+Alt+C (Camera Vision)

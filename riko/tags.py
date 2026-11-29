@@ -167,6 +167,14 @@ EMOTION_VFX_MAP: Final[dict[str, str | None]] = {
     "jealous": "annoyed_scribble",
 }
 
+# Intensity-3 escalations: swap to a heavier VFX asset at peak emotional intensity
+# sad:3   -> gloomy_cloud (animated storm cloud drifts above head — deeper despair)
+# flustered:3 -> blush_deep (deep crimson blush from manifest intensityImages)
+_VFX_INTENSITY3_OVERRIDE: Final[dict[str, str]] = {
+    "sad": "gloomy_cloud",
+    "flustered": "blush_band",
+}
+
 _VFX_SCALE_BY_INTENSITY: Final[dict[int, float]] = {1: 0.75, 2: 1.0, 3: 1.25}
 _VFX_OPACITY_BY_INTENSITY: Final[dict[int, float]] = {1: 0.65, 2: 0.85, 3: 1.0}
 
@@ -174,6 +182,9 @@ _LEADING_TAG_RE = re.compile(r"^\s*\[([^\]]+)\]")
 _UNCLOSED_LEADING_TAG_RE = re.compile(r"^\s*\[[^\]]*$")
 _EMOTION_TOKEN_RE = re.compile(r"^([a-zA-Z][a-zA-Z0-9_\s-]*?)(?:\s*:\s*([+-]?\d+))?$")
 _DELTA_RE = re.compile(r"([+-]?\d+)")
+
+
+KNOWN_SFX: Final[frozenset[str]] = frozenset(["chime", "pop", "ding", "scold", "boing"])
 
 
 @dataclass(frozen=True, slots=True)
@@ -185,6 +196,7 @@ class ParsedReply:
     clean_text: str
     vfx: str | None
     raw_emotion_tag: str = ""
+    sfx: str | None = None
 
 
 def clamp_intensity(value: object, default: int = DEFAULT_INTENSITY) -> int:
@@ -238,6 +250,9 @@ def emotion_to_visual_state(emotion: str, intensity: int = DEFAULT_INTENSITY) ->
     lvl = clamp_intensity(intensity, default=1 if emo == "neutral" else DEFAULT_INTENSITY)
     blendshapes = dict(_BLENDSHAPE_TABLE[emo][lvl])
     vfx = EMOTION_VFX_MAP[emo]
+    # At intensity 3, escalate to heavier VFX asset if one is defined
+    if lvl == 3 and emo in _VFX_INTENSITY3_OVERRIDE:
+        vfx = _VFX_INTENSITY3_OVERRIDE[emo]
     if vfx is None:
         vfx_scale = 0.0
         vfx_opacity = 0.0
@@ -281,6 +296,7 @@ def parse_reply_tags(
     emotion = norm_default_emo
     intensity: int | None = None
     gesture: str | None = None
+    sfx: str | None = None
     affection_delta = 0
     raw_emotion_tag = ""
     saw_emotion = False
@@ -300,6 +316,11 @@ def parse_reply_tags(
             continue
 
         head = parts[0]
+        if head.lower().startswith("sfx:"):
+            sfx_candidate = head.split(":", 1)[1].strip().lower()
+            if sfx_candidate:
+                sfx = sfx_candidate
+            continue
         has_delta_parts = len(parts) > 1
         emo_match = _EMOTION_TOKEN_RE.match(head)
 
@@ -345,6 +366,12 @@ def parse_reply_tags(
         rest = ""
 
     clean_text = rest.lstrip()
+    sfx_match = re.search(r"\[sfx:\s*([a-zA-Z0-9_-]+)\]", clean_text, re.IGNORECASE)
+    if sfx_match:
+        if sfx is None:
+            sfx = sfx_match.group(1).lower()
+        clean_text = re.sub(r"\[sfx:\s*[a-zA-Z0-9_-]+\]\s*", "", clean_text, flags=re.IGNORECASE).strip()
+
     if not saw_emotion:
         if default_intensity is not None:
             resolved_intensity = clamp_intensity(default_intensity)
@@ -362,6 +389,7 @@ def parse_reply_tags(
         clean_text=clean_text,
         vfx=visual["vfx"],
         raw_emotion_tag=raw_emotion_tag,
+        sfx=sfx,
     )
 
 

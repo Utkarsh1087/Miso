@@ -11,7 +11,8 @@ from riko.config import ROOT
 SCOPES = [
     "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/calendar.events",
-    "https://www.googleapis.com/auth/gmail.readonly"
+    "https://www.googleapis.com/auth/gmail.readonly",
+    "https://www.googleapis.com/auth/gmail.compose"
 ]
 
 CREDENTIALS_FILE = ROOT / "credentials.json"
@@ -228,3 +229,102 @@ def search_emails(query: str, max_results: int = 4) -> str:
         return f"Found {len(messages)} email(s) for '{query}':\n" + "\n".join(email_summaries)
     except Exception as e:
         return f"Email search failed: {e}"
+
+
+def classify_urgency(sender: str, subject: str, snippet: str) -> str:
+    """Classifies an email as URGENT, NORMAL, or NEWSLETTER based on keywords and sender."""
+    import re
+    combined = f"{sender} {subject} {snippet}".lower()
+    urgent_signals = [r"\burgent\b", r"\baction required\b", r"\basap\b", r"\bdeadline\b", r"\binterview\b", r"\boffer\b", r"\balert\b", r"\bsecurity\b", r"\bexam\b", r"\bwarning\b", r"\bpayment failed\b"]
+    newsletter_signals = [r"\bnewsletter\b", r"\bunsubscribe\b", r"\bsale\b", r"\bdiscount\b", r"\bdigest\b", r"\bno-reply\b", r"\bnoreply\b", r"\bpromo\b", r"\bmarketing\b", r"\bweekly update\b"]
+
+    if any(re.search(pat, combined) for pat in urgent_signals):
+        return "🚨 URGENT"
+    if any(re.search(pat, combined) for pat in newsletter_signals):
+        return "📰 NEWSLETTER"
+    return "📌 NORMAL"
+
+
+def triage_emails(max_results: int = 6) -> str:
+    """Fetches unread emails and sorts them by urgency tier (Urgent, Normal, Newsletter)."""
+    creds = get_credentials()
+    if not creds:
+        return "Gmail is not connected yet, senpai! Place credentials.json in the project folder first."
+
+    try:
+        from googleapiclient.discovery import build
+        service = build("gmail", "v1", credentials=creds)
+
+        results = service.users().messages().list(
+            userId="me",
+            q="is:unread label:INBOX",
+            maxResults=max_results
+        ).execute()
+
+        messages = results.get("messages", [])
+        if not messages:
+            return "Inbox zero, senpai! You have no unread emails right now."
+
+        triaged = []
+        for msg_info in messages:
+            msg = service.users().messages().get(userId="me", id=msg_info["id"], format="metadata").execute()
+            headers = msg.get("payload", {}).get("headers", [])
+            sender = "Unknown"
+            subject = "(No Subject)"
+            for h in headers:
+                name = h.get("name", "").lower()
+                if name == "from":
+                    sender = h.get("value", "Unknown")
+                    if "<" in sender:
+                        sender = sender.split("<")[0].strip()
+                elif name == "subject":
+                    subject = h.get("value", "(No Subject)")
+            snippet = msg.get("snippet", "")[:75]
+            tier = classify_urgency(sender, subject, snippet)
+            triaged.append((tier, f"[{tier}] From: {sender} | Subject: '{subject}' ({snippet}...)"))
+
+        # Sort so URGENT comes first, then NORMAL, then NEWSLETTER
+        order = {"🚨 URGENT": 0, "📌 NORMAL": 1, "📰 NEWSLETTER": 2}
+        triaged.sort(key=lambda x: order.get(x[0], 9))
+
+        lines = [item[1] for item in triaged]
+        return f"Triaged {len(messages)} unread email(s):\n" + "\n".join(lines)
+    except Exception as e:
+        return f"Could not triage emails: {e}"
+
+
+def create_gmail_draft(to_address: str, subject: str, body: str) -> str:
+    """Creates a draft email in senpai's Gmail (strictly draft only, never auto-sends)."""
+    creds = get_credentials()
+    if not creds:
+        return "Gmail is not connected yet, senpai! Place credentials.json in the folder first."
+
+    try:
+        import base64
+        from email.message import EmailMessage
+        from googleapiclient.discovery import build
+        from riko import memory
+
+        message = EmailMessage()
+        message.set_content(body)
+        message["To"] = to_address.strip()
+        message["Subject"] = subject.strip()
+
+        encoded_message = base64.urlsafe_b64encode(message.as_bytes()).decode()
+        create_message = {"message": {"raw": encoded_message}}
+
+        service = build("gmail", "v1", credentials=creds)
+        draft = service.users().drafts().create(userId="me", body=create_message).execute()
+
+        memory.add_episode(
+            f"Prepared Gmail draft to '{to_address}' with subject '{subject}'.",
+            emotion="caring",
+            tags=["gmail", "draft", "email"]
+        )
+
+        return (
+            f"Draft created successfully in your Gmail inbox for '{to_address}' with subject '{subject}'! "
+            f"I saved it as a draft so you can review and click Send whenever you're ready, senpai."
+        )
+    except Exception as e:
+        return f"Could not create Gmail draft: {e}"

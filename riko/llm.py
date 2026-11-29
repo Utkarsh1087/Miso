@@ -162,6 +162,294 @@ FUNCTION_TOOLS = [
                 "required": ["state"]
             }
         }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "get_light_status",
+            "description": "Check whether senpai's room light is currently on or off, without changing anything.",
+            "parameters": {
+                "type": "object",
+                "properties": {}
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_calendar_event",
+            "description": "Book a new event on senpai's Google Calendar. Use this when senpai asks to schedule, add, or book something (e.g. 'schedule a dentist appointment tomorrow at 3 PM').",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "summary": {
+                        "type": "string",
+                        "description": "Title of the event (e.g. 'Dentist appointment', 'Study session')."
+                    },
+                    "start_datetime": {
+                        "type": "string",
+                        "description": "Start date and time in ISO 8601 format, e.g. '2026-11-30T15:00:00'. Infer from senpai's natural language (e.g. 'tomorrow at 3 PM')."
+                    },
+                    "duration_mins": {
+                        "type": "integer",
+                        "description": "Duration of the event in minutes. Default to 60 if not specified."
+                    },
+                    "description": {
+                        "type": "string",
+                        "description": "Optional longer description or notes for the event."
+                    }
+                },
+                "required": ["summary", "start_datetime"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "switch_outfit",
+            "description": "Change Miso's clothes, costume, or avatar outfit (e.g. school uniform, casual hoodie, maid dress, summer dress).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "outfit_id": {
+                        "type": "string",
+                        "description": "The outfit identifier or style name (e.g. 'school_uniform', 'casual_hoodie', 'maid_dress', 'summer_dress')."
+                    }
+                },
+                "required": ["outfit_id"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "run_sandboxed_utility",
+            "description": "Write and safely run a lightweight Python micro-script or calculation utility inside the isolated sandbox directory.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "script_name": {
+                        "type": "string",
+                        "description": "Short descriptive filename for the script (e.g. 'fibonacci.py', 'calc_roi.py', 'word_count.py')."
+                    },
+                    "code": {
+                        "type": "string",
+                        "description": "The complete Python code to execute. Must not import os/subprocess/socket."
+                    }
+                },
+                "required": ["script_name", "code"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "start_focus_mode",
+            "description": "Start a dedicated study or focus session with Miso, complete with flashcard quizzing and distraction monitoring.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "duration_mins": {
+                        "type": "integer",
+                        "description": "Duration of focus session in minutes (e.g. 25 for pomodoro)."
+                    },
+                    "topic": {
+                        "type": "string",
+                        "description": "The study topic or subject (e.g. 'cs', 'general', 'hardware')."
+                    }
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "answer_flashcard",
+            "description": "Answer the current study flashcard presented by Miso during a focus session.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "answer": {
+                        "type": "string",
+                        "description": "Your answer to the active flashcard question."
+                    }
+                },
+                "required": ["answer"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "present_briefing_deck",
+            "description": "Generate and present an interactive slide deck on 127.0.0.1:8080/deck for senpai.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "title": {
+                        "type": "string",
+                        "description": "Title of the slide deck."
+                    },
+                    "slides": {
+                        "type": "array",
+                        "description": "Array of slide objects, each with 'title' (string) and 'bullets' (array of strings).",
+                        "items": {
+                            "type": "object",
+                            "properties": {
+                                "title": {"type": "string"},
+                                "bullets": {"type": "array", "items": {"type": "string"}}
+                            },
+                            "required": ["title", "bullets"]
+                        }
+                    }
+                },
+                "required": ["title", "slides"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "advance_briefing_slide",
+            "description": "Advance or step back slides in the active briefing deck.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "direction": {
+                        "type": "string",
+                        "enum": ["next", "previous"],
+                        "description": "Whether to go to 'next' slide or 'previous' slide."
+                    }
+                },
+                "required": ["direction"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "triage_emails",
+            "description": "Triage and classify unread Gmail messages by urgency level (Urgent vs Normal vs Newsletter).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "max_count": {
+                        "type": "integer",
+                        "description": "Maximum number of unread emails to inspect. Defaults to 6."
+                    }
+                }
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "create_gmail_draft",
+            "description": "Draft an email reply or new message in senpai's Gmail (strictly creates a draft, never sends automatically).",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "to": {
+                        "type": "string",
+                        "description": "Recipient email address."
+                    },
+                    "subject": {
+                        "type": "string",
+                        "description": "Subject of the email."
+                    },
+                    "body": {
+                        "type": "string",
+                        "description": "The email body content drafted by Miso."
+                    }
+                },
+                "required": ["to", "subject", "body"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "play_chess_move",
+            "description": "Analyze a chess position from FEN notation or recommend a move and evaluate material balance.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "fen": {
+                        "type": "string",
+                        "description": "Current board state in standard FEN notation."
+                    },
+                    "user_move": {
+                        "type": "string",
+                        "description": "Optional user move being considered (e.g. 'e4', 'Nf3')."
+                    },
+                    "player_side": {
+                        "type": "string",
+                        "enum": ["white", "black"],
+                        "description": "Side the user is playing (default 'white')."
+                    }
+                },
+                "required": ["fen"]
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "defuse_ktane_module",
+            "description": "Provide Keep Talking and Nobody Explodes bomb defusal expert instructions for a module.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "module_type": {
+                        "type": "string",
+                        "enum": ["wires", "button", "simon_says"],
+                        "description": "The bomb module name."
+                    },
+                    "wires": {
+                        "type": "array",
+                        "items": {"type": "string"},
+                        "description": "For wires module: list of wire colors in order from top to bottom."
+                    },
+                    "serial_last_digit": {
+                        "type": "integer",
+                        "description": "Last digit of the bomb serial number."
+                    },
+                    "color": {
+                        "type": "string",
+                        "description": "For button module: button color."
+                    },
+                    "label": {
+                        "type": "string",
+                        "description": "For button module: label text on button ('Abort', 'Detonate', 'Hold', 'Press')."
+                    },
+                    "batteries": {
+                        "type": "integer",
+                        "description": "Number of batteries on bomb casing."
+                    },
+                    "lit_car": {
+                        "type": "boolean",
+                        "description": "Whether CAR indicator is lit."
+                    },
+                    "lit_frk": {
+                        "type": "boolean",
+                        "description": "Whether FRK indicator is lit."
+                    },
+                    "flash_color": {
+                        "type": "string",
+                        "description": "For simon_says module: flashing color ('red', 'blue', 'green', 'yellow')."
+                    },
+                    "strikes": {
+                        "type": "integer",
+                        "description": "Current number of strikes on bomb (0, 1, or 2)."
+                    },
+                    "serial_has_vowel": {
+                        "type": "boolean",
+                        "description": "Whether serial number contains an English vowel (A, E, I, O, U)."
+                    }
+                },
+                "required": ["module_type"]
+            }
+        }
     }
 ]
 
@@ -169,6 +457,11 @@ FUNCTION_TOOLS = [
 def execute_tool(tool_name: str, args_dict: dict) -> str:
     """Executes a function call requested by the LLM and returns the text result."""
     print(f"[action] {tool_name}: {args_dict}")
+    from riko import consent
+    consented, refusal_reason = consent.evaluate_consent(tool_name, args_dict)
+    if not consented:
+        return refusal_reason
+
     if tool_name == "play_youtube":
         q = args_dict.get("query", "popular anime music")
         res = tools.play_youtube_video(q)
@@ -198,7 +491,80 @@ def execute_tool(tool_name: str, args_dict: dict) -> str:
     elif tool_name == "control_room_lighting":
         from riko import home_lighting
         st = args_dict.get("state", "on")
-        return home_lighting.set_light_state(st)
+        res = home_lighting.set_light_state(st)
+        if "successfully" in res.lower():
+            memory.add_episode(f"Turned room light {st} via Bluetooth Arduino on COM8.", emotion="relaxed", tags=["hardware", "lighting", "arduino"])
+        return res
+    elif tool_name == "get_light_status":
+        from riko import home_lighting
+        return home_lighting.get_light_status()
+    elif tool_name == "switch_outfit":
+        from riko import wardrobe
+        outfit_id = args_dict.get("outfit_id", "school_uniform")
+        return wardrobe.switch_outfit(outfit_id)
+    elif tool_name == "run_sandboxed_utility":
+        from riko import sandbox
+        name = args_dict.get("script_name", "utility.py")
+        code = args_dict.get("code", "")
+        return sandbox.execute_script(name, code)
+    elif tool_name == "start_focus_mode":
+        from riko import focus_guard
+        mins = int(args_dict.get("duration_mins", 25) or 25)
+        topic = args_dict.get("topic", "general")
+        return focus_guard.start_focus_mode(mins, topic)
+    elif tool_name == "answer_flashcard":
+        from riko import focus_guard
+        ans = args_dict.get("answer", "")
+        ok, msg = focus_guard.check_flashcard_answer(ans)
+        return msg
+    elif tool_name == "present_briefing_deck":
+        from riko import deck_presenter
+        title = args_dict.get("title", "Briefing")
+        slides = args_dict.get("slides", [])
+        return deck_presenter.set_deck(title, slides)
+    elif tool_name == "advance_briefing_slide":
+        from riko import deck_presenter
+        direction = args_dict.get("direction", "next")
+        delta = 1 if direction == "next" else -1
+        return deck_presenter.advance_slide(delta)
+    elif tool_name == "triage_emails":
+        from riko import google_services
+        count = int(args_dict.get("max_count", 6) or 6)
+        return google_services.triage_emails(count)
+    elif tool_name == "create_gmail_draft":
+        from riko import google_services
+        to_addr = args_dict.get("to", "")
+        subject = args_dict.get("subject", "")
+        body = args_dict.get("body", "")
+        return google_services.create_gmail_draft(to_addr, subject, body)
+    elif tool_name == "play_chess_move":
+        from riko import games
+        fen = args_dict.get("fen", "")
+        u_move = args_dict.get("user_move", "")
+        p_side = args_dict.get("player_side", "white")
+        return games.play_chess_move(fen, user_move=u_move, player_side=p_side)
+    elif tool_name == "defuse_ktane_module":
+        from riko import games
+        mod = args_dict.get("module_type", "")
+        kwargs = {k: v for k, v in args_dict.items() if k != "module_type"}
+        return games.defuse_ktane_module(mod, **kwargs)
+    elif tool_name == "create_calendar_event":
+        from riko import google_services
+        import datetime
+        if not google_services.is_available():
+            return "Google Calendar isn't connected yet, senpai. Place credentials.json in the project folder first."
+        summary = args_dict.get("summary", "Event")
+        start_str = args_dict.get("start_datetime", "")
+        duration_mins = int(args_dict.get("duration_mins", 60) or 60)
+        description = args_dict.get("description", "")
+        try:
+            start_dt = datetime.datetime.fromisoformat(start_str)
+        except (ValueError, TypeError):
+            return f"Couldn't parse the start time '{start_str}'. Please rephrase with a clear date and time, senpai."
+        res = google_services.create_calendar_event(summary, start_dt, duration_mins, description)
+        if "successfully" in res.lower() or "created" in res.lower():
+            memory.add_episode(f"Booked calendar event '{summary}' at {start_str}.", emotion="caring", tags=["calendar", "schedule", "events"])
+        return res
     elif tool_name == "search_internet":
         q = args_dict.get("query", "")
         res = tools.search_web(q)
@@ -226,6 +592,7 @@ def execute_tool(tool_name: str, args_dict: dict) -> str:
     elif tool_name == "save_diary_fact":
         fact = args_dict.get("fact", "")
         memory.add_fact(fact)
+        memory.add_episode(f"Recorded fact: '{fact}'", emotion="happy", tags=["diary", "fact"])
         return f"Saved '{fact}' to your permanent diary."
     elif tool_name == "look_through_camera":
         camera_b64 = tools.capture_camera_base64()

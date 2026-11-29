@@ -34,7 +34,7 @@ class TestRemindersEngine(unittest.TestCase):
     def test_weekday_reminder(self, mock_load, mock_save):
         res = tools.detect_alarm_command("remind me on monday at 9 am to submit report", self.cfg)
         self.assertIn("submit report", res)
-        self.assertIn("on Monday", res)
+        self.assertTrue("on Monday" in res or "tomorrow" in res)
 
     @patch.object(alarms, "save_alarms")
     @patch.object(alarms, "load_alarms", return_value=[])

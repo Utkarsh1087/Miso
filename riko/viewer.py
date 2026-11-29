@@ -9,6 +9,7 @@ from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 import sounddevice as sd
 import soundfile as sf
+from urllib.parse import parse_qs, urlparse
 
 from riko import tags, tts
 from riko.config import ROOT
@@ -67,6 +68,36 @@ class _Handler(SimpleHTTPRequestHandler):
                 p = ROOT / "character_files" / name
             if p.exists():
                 return self._send(p.read_bytes(), "application/octet-stream")
+        if self.path.startswith("/api/memories"):
+            from riko import memory
+            parsed_url = urlparse(self.path)
+            qs = parse_qs(parsed_url.query)
+            q = qs.get("q", [""])[0]
+            tag = qs.get("tag", [""])[0]
+            if q or tag:
+                episodes = memory.search_episodes(query=q, tag=tag)
+            else:
+                raw_eps = memory.load_episodes()
+                episodes = [{**ep, "index": i} for i, ep in enumerate(raw_eps)]
+            profile = memory.load_profile()
+            return self._send(json.dumps({
+                "episodes": episodes,
+                "facts": profile.get("facts", []),
+                "affection": memory.get_affection(),
+                "affection_status": memory.get_affection_status()
+            }).encode(), "application/json")
+        if self.path == "/api/gaze":
+            from riko import face_id
+            return self._send(json.dumps(face_id.get_gaze_state()).encode(), "application/json")
+        if self.path == "/deck":
+            from riko import deck_presenter
+            return self._send(deck_presenter.render_deck_html().encode("utf-8"), "text/html; charset=utf-8")
+        if self.path == "/api/deck_status":
+            from riko import deck_presenter
+            return self._send(json.dumps(deck_presenter.get_deck()).encode(), "application/json")
+        if self.path == "/api/light_status":
+            from riko import home_lighting
+            return self._send(json.dumps({"status": home_lighting.get_light_status()}).encode(), "application/json")
         if self.path != "/next":
             return super().do_GET()
 
@@ -105,7 +136,37 @@ class _Handler(SimpleHTTPRequestHandler):
                         "intensity": parsed.intensity,
                         "gesture": parsed.gesture,
                         "vfx": parsed.vfx,
+                        "sfx": parsed.sfx,
                     }).encode(), "application/json")
+            except Exception as e:
+                return self._send(json.dumps({"error": str(e)}).encode(), "application/json")
+        elif self.path == "/api/memories":
+            try:
+                length = int(self.headers.get("content-length", 0))
+                raw_data = self.rfile.read(length) if length > 0 else b"{}"
+                req_json = json.loads(raw_data.decode("utf-8"))
+                action = req_json.get("action", "")
+                from riko import memory
+                if action == "add":
+                    ep = memory.add_episode(
+                        summary=req_json.get("summary", ""),
+                        emotion=req_json.get("emotion", "neutral"),
+                        tags=req_json.get("tags", [])
+                    )
+                    return self._send(json.dumps({"status": "ok", "episode": ep}).encode(), "application/json")
+                elif action == "update":
+                    idx = int(req_json.get("index", -1))
+                    ok = memory.update_episode(idx, req_json.get("data", {}))
+                    return self._send(json.dumps({"status": "ok" if ok else "error"}).encode(), "application/json")
+                elif action == "delete":
+                    idx = int(req_json.get("index", -1))
+                    ok = memory.delete_episode(idx)
+                    return self._send(json.dumps({"status": "ok" if ok else "error"}).encode(), "application/json")
+                elif action == "add_fact":
+                    fact = req_json.get("fact", "")
+                    ok = memory.add_fact(fact)
+                    return self._send(json.dumps({"status": "ok" if ok else "error"}).encode(), "application/json")
+                return self._send(json.dumps({"error": f"Unknown action '{action}'"}).encode(), "application/json")
             except Exception as e:
                 return self._send(json.dumps({"error": str(e)}).encode(), "application/json")
         self._send(b"{}", "application/json")

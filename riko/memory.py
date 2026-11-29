@@ -14,6 +14,101 @@ from riko.config import ROOT
 # ── Short-Term Visual Working Memory Buffer ──
 _visual_events: list[dict] = []
 _visual_lock = threading.RLock()
+_episodes_lock = threading.RLock()
+
+
+def _episodes_path() -> Path:
+    from riko.config import ROOT as current_root
+    return current_root / "episodes.json"
+
+
+def load_episodes() -> list[dict]:
+    """Loads factual episodic milestones from episodes.json."""
+    ep_path = _episodes_path()
+    with _episodes_lock:
+        if not ep_path.exists():
+            return []
+        try:
+            data = json.loads(ep_path.read_text(encoding="utf-8"))
+            return data if isinstance(data, list) else []
+        except Exception as e:
+            print(f"[memory] Failed to load episodes.json: {e}")
+            return []
+
+
+def save_episodes(episodes: list[dict]) -> bool:
+    """Saves episodic milestones atomically to episodes.json."""
+    ep_path = _episodes_path()
+    with _episodes_lock:
+        try:
+            ep_path.write_text(json.dumps(episodes, indent=2, ensure_ascii=False), encoding="utf-8")
+            return True
+        except Exception as e:
+            print(f"[memory] Failed to save episodes.json: {e}")
+            return False
+
+
+def add_episode(summary: str, emotion: str = "neutral", tags: list[str] | None = None) -> dict:
+    """Adds a new factual milestone episode to episodes.json."""
+    now_str = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    ep = {
+        "timestamp": now_str,
+        "summary": summary.strip(),
+        "emotion": emotion.strip() if emotion else "neutral",
+        "tags": [t.strip().lower() for t in tags if str(t).strip()] if tags else []
+    }
+    with _episodes_lock:
+        episodes = load_episodes()
+        # Avoid duplicate consecutive identical summaries
+        if not (episodes and episodes[-1].get("summary") == ep["summary"]):
+            episodes.append(ep)
+            save_episodes(episodes)
+            print(f"[memory] Milestone episode recorded: '{ep['summary']}'")
+    return ep
+
+
+def delete_episode(index: int) -> bool:
+    """Deletes an episode by 0-based index."""
+    with _episodes_lock:
+        episodes = load_episodes()
+        if 0 <= index < len(episodes):
+            episodes.pop(index)
+            save_episodes(episodes)
+            return True
+        return False
+
+
+def update_episode(index: int, updated: dict) -> bool:
+    """Updates an existing episode at 0-based index."""
+    with _episodes_lock:
+        episodes = load_episodes()
+        if 0 <= index < len(episodes):
+            current = episodes[index]
+            current["summary"] = updated.get("summary", current.get("summary", "")).strip()
+            if "emotion" in updated:
+                current["emotion"] = str(updated["emotion"]).strip()
+            if "tags" in updated and isinstance(updated["tags"], list):
+                current["tags"] = [str(t).strip().lower() for t in updated["tags"] if str(t).strip()]
+            if "timestamp" in updated:
+                current["timestamp"] = str(updated["timestamp"]).strip()
+            save_episodes(episodes)
+            return True
+        return False
+
+
+def search_episodes(query: str = "", tag: str = "") -> list[dict]:
+    """Filters episodes by text query and/or tag, returning matched items with their original index."""
+    episodes = load_episodes()
+    q = query.lower().strip()
+    t = tag.lower().strip()
+    results = []
+    for idx, ep in enumerate(episodes):
+        ep_tags = [str(tag_item).lower() for tag_item in ep.get("tags", [])]
+        match_q = not q or q in ep.get("summary", "").lower() or any(q in tag_item for tag_item in ep_tags)
+        match_t = not t or t in ep_tags
+        if match_q and match_t:
+            results.append({**ep, "index": idx})
+    return results
 
 
 def _paths():
@@ -484,11 +579,19 @@ def get_memory_context() -> str:
         except Exception:
             pass
 
+    episodes = load_episodes()
+    recent_eps = episodes[-3:] if episodes else []
+    ep_formatted = ""
+    if recent_eps:
+        ep_lines = [f"• [{e.get('timestamp', '')}] {e.get('summary', '')}" for e in recent_eps]
+        ep_formatted = f"• Recent Milestone Episodes:\n" + "\n".join(ep_lines) + "\n"
+
     return (
         f"{id_snippet}{mem_extra}"
         f"\n[Your Long-Term Memory & Relationship:\n"
         f"• Affection Meter: {aff_status}\n"
         f"• Diary Facts About Utkarsh:\n{formatted}\n"
+        f"{ep_formatted}"
         f"Format Rule: Begin your reply with [emotion:intensity] (intensity 1-3, emotion in neutral/happy/angry/sad/surprised/relaxed/flustered/annoyed/jealous/smug/caring), optional affection delta like [happy:2, +2], and ONLY when a physical gesture fits, one optional [gesture] (shrug/cross_arms/facepalm/head_tilt/point/wave/nod/shake_head/smug/sigh/think). Omit [gesture] on ordinary replies.]\n"
     )
 

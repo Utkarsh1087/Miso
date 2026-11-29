@@ -21,6 +21,15 @@
       "size": 0.048,
       "rotationDeg": 0
     },
+    "blush_band": {
+      "image": "blush_band.png",
+      "flipbook": null,
+      "anchor": "cheeks",
+      "mirror": false,
+      "offset": [0.0, -0.022, 0.095],
+      "size": 0.082,
+      "rotationDeg": 0
+    },
     "sparkles": {
       "image": "sparkles.png",
       "flipbook": null,

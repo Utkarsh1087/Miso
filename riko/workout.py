@@ -43,11 +43,17 @@ def stop_workout(cfg: dict):
 
 def _workout_loop(cfg: dict, exercise: str):
     global _workout_active, _rep_count
-    cap = cv2.VideoCapture(0)
-    if not cap.isOpened():
-        print("[workout error] Could not access webcam.")
-        _workout_active = False
-        return
+    from riko import vision_observer
+
+    cap = None
+    if not vision_observer.is_active():
+        cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
+        if not cap.isOpened():
+            cap = cv2.VideoCapture(0)
+        if not cap.isOpened():
+            print("[workout error] Could not access webcam.")
+            _workout_active = False
+            return
 
     prev_y = None
     direction = 0  # 1 = going down, -1 = going up
@@ -57,7 +63,18 @@ def _workout_loop(cfg: dict, exercise: str):
 
     try:
         while _workout_active:
-            ret, frame = cap.read()
+            if vision_observer.is_active():
+                frame = vision_observer.get_latest_frame()
+                if frame is None:
+                    time.sleep(0.08)
+                    continue
+            else:
+                if cap is None or not cap.isOpened():
+                    cap = cv2.VideoCapture(0)
+                ret, frame = cap.read()
+                if not ret:
+                    time.sleep(0.1)
+                    continue
             if not ret:
                 time.sleep(0.1)
                 continue
@@ -91,7 +108,8 @@ def _workout_loop(cfg: dict, exercise: str):
 
             time.sleep(0.08)
     finally:
-        cap.release()
+        if cap is not None:
+            cap.release()
 
 
 def _call_out_rep(count: int, cfg: dict):

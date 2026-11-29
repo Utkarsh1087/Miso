@@ -1,0 +1,27 @@
+version: 1
+default_outfit: "school_uniform"
+outfits:
+  school_uniform:
+    name: "Classic School Uniform"
+    vrm: "sample_avatar.vrm"
+    theme: "Anime Pink"
+    description: "Miso's signature navy sailor-style high school uniform."
+    style: "school"
+  casual_hoodie:
+    name: "Cozy Oversized Hoodie"
+    vrm: "sample_avatar.vrm"
+    theme: "Dark Slate"
+    description: "Relaxed late-night coding/gaming hoodie."
+    style: "casual"
+  maid_dress:
+    name: "Victorian Maid Outfit"
+    vrm: "sample_avatar.vrm"
+    theme: "Midnight Blue"
+    description: "Frilly maid costume. High tsundere resistance required."
+    style: "special"
+  summer_dress:
+    name: "Breezy White Sundress"
+    vrm: "sample_avatar.vrm"
+    theme: "Studio Gray"
+    description: "Light and airy summer sundress for warm days."
+    style: "summer"
