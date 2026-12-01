@@ -14,7 +14,7 @@ import sys
 import threading
 import time
 
-from riko import alarms, asr, face_id, heartbeat, hotkeys, llm, memory, tags, telegram_bot, tts, viewer, vision_observer, voice_id
+from riko import alarms, asr, audio_beat, face_id, heartbeat, hotkeys, llm, memory, messengers, po_contract, preflight, tags, tts, vector_memory, viewer, vision_observer, voice_id
 from riko.config import load_config
 
 
@@ -29,9 +29,27 @@ def main():
     parser.add_argument("--asr", choices=["local", "groq"], help="speech to text (overrides the config)")
     parser.add_argument("--tts", choices=["sovits", "fish"], help="her voice (overrides the config)")
     parser.add_argument("--hands-free", action="store_true", help="continuous listening without pressing Enter")
+    parser.add_argument("--check", action="store_true", help="run pre-flight checks and exit")
+    parser.add_argument("--diagnose", action="store_true", help="bundle diagnostic zip in logs/ and exit")
+    parser.add_argument("--wipe-memory", action="store_true", help="backup and wipe memory stores, then exit")
     args = parser.parse_args()
 
     cfg = load_config()
+    if args.check:
+        import json
+        report = preflight.run_preflight(cfg)
+        print(json.dumps(report, indent=2))
+        sys.exit(0 if report.get("ready") else 1)
+    if args.diagnose:
+        zp = preflight.create_diagnose_bundle()
+        print(f"[diagnose] Diagnostic bundle created: {zp}")
+        return
+    if args.wipe_memory:
+        bp = vector_memory.wipe_memory_with_backup()
+        print(f"[memory] Backed up to {bp} and wiped active memory.")
+        return
+
+    preflight.record_instance_pid("miso")
     cfg["asr"] = args.asr or cfg["asr"]
     cfg["tts"] = args.tts or cfg["tts"]
     if args.hands_free:
@@ -41,14 +59,27 @@ def main():
     print(f"\n=== Miso Desktop Companion Active ===")
     print(f"• Model: {cfg.get('groq_model', cfg.get('model', 'openai/gpt-oss-120b'))}  |  Ears: {cfg['asr']} ({mode})  |  Voice: {cfg['tts']}")
     print(f"• Hotkeys: Ctrl+Alt+R (Screen Vision), Ctrl+Alt+C (Camera Vision)")
+    print(f"• Control Center: http://127.0.0.1:8080/flow  (/tools, /setup)")
     if os.getenv("TELEGRAM_BOT_TOKEN"):
         print(f"• Telegram: Connected")
+    if os.getenv("DISCORD_BOT_TOKEN"):
+        print(f"• Discord: Connected")
     llm.check(cfg)
     asr.check(cfg)
     tts.check(cfg)
     viewer.start(cfg)
     heartbeat.start(cfg)
-    telegram_bot.start_telegram_bridge(cfg)
+    audio_beat.start_beat_monitor()
+    messengers.start_messengers(cfg)
+
+    if cfg.get("tts") == "sovits":
+        def _warmup_sovits():
+            try:
+                tts.speak("Hey.", cfg, filename="warmup.wav")
+                print("[tts] GPT-SoVITS warmed up on GPU.", flush=True)
+            except Exception:
+                pass
+        threading.Thread(target=_warmup_sovits, daemon=True).start()
     alarms.start(cfg)
     vision_observer.start(cfg)
     face_id.start_proactive_face_greeting(cfg)
@@ -171,7 +202,8 @@ def main():
                 elif status == "stranger_detected":
                     speaker_tag = "[Speaker: Unfamiliar Stranger (Voice does NOT match Senpai)] "
 
-            raw_answer = llm.reply(speaker_tag + text, cfg, audio_bytes=recording)
+            barge_in_partial = viewer.consume_barge_in_partial()
+            raw_answer = llm.reply(speaker_tag + text, cfg, audio_bytes=recording, my_partial=barge_in_partial)
 
             # Extract emotion, intensity, optional gesture, and affection delta like [happy:2, +2][wave]
             parsed = tags.parse_reply_tags(raw_answer)
@@ -189,15 +221,22 @@ def main():
                 intensity = 2
                 gesture = None
 
+            clean_answer, pause_ms = po_contract.extract_pause_ms(clean_answer)
+            spoken_answer = po_contract.apply_word_replacements(
+                po_contract.maybe_add_vocal_filler(clean_answer, emotion)
+            )
+
             print(f"Miso: [{emotion.upper()}:{intensity}] {clean_answer}\n", flush=True)
             memory.update_session_active()
 
-            sentences = tts.split_into_sentences(clean_answer)
+            sentences = tts.split_into_sentences(spoken_answer)
             if len(sentences) > 1 and (time.monotonic() - viewer._page_last_seen < 5):
                 viewer.play_sentences(sentences, emotion=emotion, cfg=cfg, intensity=intensity, gesture=gesture)
             else:
-                wav_path = tts.speak(clean_answer, cfg)
+                wav_path = tts.speak(spoken_answer, cfg)
                 viewer.play(wav_path, emotion=emotion, intensity=intensity, gesture=gesture, text=clean_answer)
+            if pause_ms > 0:
+                time.sleep(pause_ms / 1000.0)
             time.sleep(0.35)  # Acoustic room decay
             heartbeat.mark_interaction()
             heartbeat.set_busy(False)

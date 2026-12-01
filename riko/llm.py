@@ -3,6 +3,8 @@ import json
 import os
 import re
 import sys
+import threading
+import time
 
 from openai import OpenAI
 
@@ -10,6 +12,77 @@ from riko import memory, tags, tools
 from riko.config import ROOT
 
 MAX_HISTORY_TURNS = 12  # keeps the last 12 messages in context to prevent token limit spikes
+_active_cancel_event = threading.Event()
+
+
+def cancel_active_generation():
+    """Signals any active streaming/in-flight LLM generation to abort."""
+    _active_cancel_event.set()
+
+
+def format_barge_in_prompt(user_text: str, my_partial: str = "") -> str:
+    """Anchors a user barge-in interruption to the exact words Miso was speaking."""
+    if not my_partial or not my_partial.strip():
+        return user_text
+    return f'[When I was saying "{my_partial.strip()}", Utkarsh interrupted and said]: {user_text}'
+
+
+def history_window(all_turns: list[dict], keep: int = MAX_HISTORY_TURNS, step: int = 4, max_chars: int = 20000) -> list[dict]:
+    """Step-chunked history window (inspired by OpenAmika) for KV/prefix cache reuse.
+    Advances start index only every `step` turns so consecutive prompts share an identical prefix.
+    """
+    n = len(all_turns)
+    if n <= keep + step:
+        chosen = list(all_turns)
+    else:
+        start = step * (-(-(n - keep - step) // step))
+        chosen = list(all_turns[start:n])
+    while len(chosen) > 1 and sum(len(str(m.get("content", ""))) for m in chosen) > max_chars:
+        chosen = chosen[min(step, len(chosen) - 1) :]
+    return chosen
+
+
+def resolve_provider_client(cfg: dict) -> tuple[OpenAI, str, str]:
+    """Resolves (OpenAI-compatible client, provider_name, model_name) from config/env."""
+    provider = (os.getenv("LLM_PROVIDER") or cfg.get("llm_provider") or "").strip().lower()
+    providers_file = ROOT / "config" / "providers.json"
+    providers_cfg = {}
+    if providers_file.exists():
+        try:
+            providers_cfg = json.loads(providers_file.read_text(encoding="utf-8")).get("providers", {})
+        except Exception:
+            providers_cfg = {}
+
+    if not provider:
+        if os.getenv("GROQ_API_KEY") and not os.getenv("OPENAI_API_KEY"):
+            provider = "groq"
+        elif os.getenv("OPENROUTER_API_KEY") and not os.getenv("OPENAI_API_KEY"):
+            provider = "openrouter"
+        elif os.getenv("OPENAI_API_KEY"):
+            provider = "openai"
+        else:
+            provider = "groq"
+
+    p_info = providers_cfg.get(provider, {})
+    base_url = cfg.get("llm_base_url") or p_info.get("base_url")
+    env_key = p_info.get("env_key", "")
+    api_key = os.getenv(env_key) if env_key else "ollama-local"
+    if provider == "ollama":
+        api_key = api_key or "ollama-local"
+        model = os.getenv("OLLAMA_MODEL") or cfg.get("ollama_model") or p_info.get("default_model", "qwen2.5:7b")
+    elif provider == "groq":
+        model = os.getenv("GROQ_MODEL") or cfg.get("groq_model") or p_info.get("default_model", "openai/gpt-oss-120b")
+    elif provider == "openrouter":
+        model = os.getenv("OPENROUTER_MODEL") or cfg.get("openrouter_model") or p_info.get("default_model", "google/gemma-3-27b-it")
+    elif provider == "alibaba":
+        model = os.getenv("ALIBABA_MODEL") or cfg.get("alibaba_model") or p_info.get("default_model", "qwen-plus")
+    else:
+        model = cfg.get("model") or p_info.get("default_model", "gpt-4.1-mini")
+
+    kwargs = {"api_key": api_key or "missing-key"}
+    if base_url and provider != "openai":
+        kwargs["base_url"] = base_url
+    return OpenAI(**kwargs), provider, model
 
 FUNCTION_TOOLS = [
     {
@@ -603,13 +676,34 @@ def execute_tool(tool_name: str, args_dict: dict) -> str:
 
 
 def check(cfg):
+    provider = (os.getenv("LLM_PROVIDER") or cfg.get("llm_provider") or "").strip().lower()
+    if provider == "ollama":
+        return
     has_openai = bool(os.getenv("OPENAI_API_KEY"))
     has_groq = bool(os.getenv("GROQ_API_KEY"))
-    if not has_openai and not has_groq:
-        sys.exit("[setup] Either OPENAI_API_KEY or GROQ_API_KEY is required in .env for the LLM.")
+    has_openrouter = bool(os.getenv("OPENROUTER_API_KEY"))
+    has_alibaba = bool(os.getenv("DASHSCOPE_API_KEY"))
+    if not (has_openai or has_groq or has_openrouter or has_alibaba):
+        sys.exit("[setup] Set OPENAI_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, or llm_provider: ollama.")
 
 
-def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True):
+def surface_react(user_text: str, cfg: dict) -> dict:
+    """Dual-brain fast Surface check: decides mode ('say' | 'think' | 'say+think') and optional instant reaction."""
+    t = (user_text or "").strip().lower()
+    if not t:
+        return {"mode": "think", "reply": ""}
+    if t in {"hi", "hello", "hey", "yo", "hii", "sup", "good morning", "good night"}:
+        return {"mode": "say+think", "reply": "[happy:2] Hey!"}
+    if any(w in t for w in ["wait", "stop", "hold on", "nevermind"]):
+        return {"mode": "say", "reply": "[surprised:2] Huh? Okay, stopping!"}
+    return {"mode": "think", "reply": ""}
+
+
+def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True, my_partial: str = ""):
+    _active_cancel_event.clear()
+    _turn_start = time.monotonic()
+    if my_partial:
+        user_text = format_barge_in_prompt(user_text, my_partial)
     # Auto-detect synthetic system instructions e.g. [Real-World Companion Event: ...] or [Temporal Context: ...]
     if isinstance(user_text, str) and user_text.strip().startswith("["):
         save_to_history = False
@@ -770,35 +864,55 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
     # Did any Tier 1 trigger take immediate action?
     fast_action_taken = bool(mem_action or media_action or music_vibe or app_opened or game_context or avatar_context or voice_context or sentry_context or workout_context or face_context or voice_enroll_context or alarm_context or google_context or cowatch_context or locomotion_context or camera_b64 or screen_b64 or search_context)
 
-    # System prompt enriched with permanent diary memory facts and recent visual observations
-    effective_system_prompt = cfg["system_prompt"] + memory.get_memory_context() + memory.get_visual_context_prompt()
+    # System prompt enriched with permanent diary memory facts, relationship stage, evidence recall, and visual context
+    stage_info = memory.get_relationship_stage()
+    stage_prompt = f"\n[Relationship Stage: {stage_info['name']} ({stage_info['tone']})]\n"
+    evidence_ctx = ""
+    try:
+        from riko import vector_memory
+        evidence_ctx = vector_memory.get_evidence_context(user_text, top_k=3)
+    except Exception:
+        pass
 
-    # Sliding window of recent messages
-    base_window = history[-MAX_HISTORY_TURNS:] if len(history) > MAX_HISTORY_TURNS else history
+    effective_system_prompt = (
+        cfg["system_prompt"]
+        + stage_prompt
+        + memory.get_memory_context()
+        + evidence_ctx
+        + memory.get_visual_context_prompt()
+    )
+
+    # Step-chunked window for prefix-cache stability
+    base_window = history_window(history, keep=MAX_HISTORY_TURNS, step=4)
     if save_to_history:
         context_window = base_window
     else:
         context_window = [m.copy() for m in base_window] + [{"role": "user", "content": user_text}]
 
-    use_groq = bool(groq_key and (not openai_key or cfg.get("llm_provider") == "groq"))
+    explicit_provider = (os.getenv("LLM_PROVIDER") or cfg.get("llm_provider") or "").strip().lower()
+    use_groq = bool(groq_key and (not openai_key or explicit_provider == "groq") and explicit_provider not in ("ollama", "openrouter", "alibaba"))
 
     if not use_groq:
         try:
-            client = OpenAI(api_key=openai_key)
+            if explicit_provider in ("ollama", "openrouter", "alibaba"):
+                client, _, active_model = resolve_provider_client(cfg)
+            else:
+                client = OpenAI(api_key=openai_key)
+                active_model = cfg["model"]
             if fast_action_taken:
                 extra_info = mem_context or media_context or music_context or app_context or game_context or avatar_context or voice_context or sentry_context or workout_context or face_context or voice_enroll_context or alarm_context or google_context or cowatch_context or locomotion_context or search_context
                 formatted_window = [m.copy() for m in context_window]
                 if extra_info:
                     formatted_window[-1]["content"] = formatted_window[-1]["content"] + extra_info
                 res = client.chat.completions.create(
-                    model=cfg["model"],
+                    model=active_model,
                     messages=[{"role": "system", "content": effective_system_prompt}] + formatted_window,
                 )
                 answer = res.choices[0].message.content
             else:
                 messages = [{"role": "system", "content": effective_system_prompt}] + context_window
                 res = client.chat.completions.create(
-                    model=cfg["model"],
+                    model=active_model,
                     messages=messages,
                     tools=FUNCTION_TOOLS,
                     tool_choice="auto",
@@ -815,7 +929,7 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                             "content": tool_res
                         })
                     res2 = client.chat.completions.create(
-                        model=cfg["model"],
+                        model=active_model,
                         messages=messages,
                         tools=FUNCTION_TOOLS
                     )
@@ -963,6 +1077,26 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
     if save_to_history:
         history.append({"role": "assistant", "content": answer})
         history_path.write_text(json.dumps(history, indent=2, ensure_ascii=False), encoding="utf-8")
+        try:
+            from riko import vector_memory
+            vector_memory.add_memory_record(f"User: {user_text} | Miso: {tags.strip_reply_tags(answer)}", source="chat")
+        except Exception:
+            pass
+
+    try:
+        from riko import usage_ledger
+        prov = "groq" if use_groq else (cfg.get("llm_provider") or "openai")
+        mdl = cfg.get("groq_model", "openai/gpt-oss-120b") if use_groq else cfg.get("model", "gpt-4.1-mini")
+        usage_ledger.record_usage(
+            provider=prov,
+            model=mdl,
+            prompt_tokens=max(1, len(effective_system_prompt + user_text) // 4),
+            completion_tokens=max(1, len(answer or "") // 4),
+            latency_ms=(time.monotonic() - _turn_start) * 1000.0,
+            role="deep",
+        )
+    except Exception:
+        pass
     return answer
 
 

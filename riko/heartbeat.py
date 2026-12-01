@@ -24,6 +24,27 @@ MOOD_PROFILES = {
 }
 _current_mood = "chill"
 
+MISO_HOBBIES = [
+    "sketching a tiny cyberpunk room prop in Blender",
+    "grinding chess endgame puzzles while you code",
+    "listening to lo-fi anime OSTs and rating them",
+    "reading a mystery light novel and judging the main character",
+    "organizing my virtual wardrobe and complaining about your messy desktop",
+]
+
+
+def get_circadian_state(hour: int | None = None, idle_seconds: float = 0.0) -> dict:
+    """Returns Miso's circadian energy & sleep state based on real time of day."""
+    h = datetime.datetime.now().hour if hour is None else int(hour)
+    if 23 <= h or h < 5:
+        dozing = idle_seconds > 180
+        return {"phase": "late_night", "energy": 0.35 if not dozing else 0.15, "sleepy": True, "dozing": dozing}
+    if 5 <= h < 11:
+        return {"phase": "morning", "energy": 0.75, "sleepy": False, "dozing": False}
+    if 11 <= h < 18:
+        return {"phase": "afternoon", "energy": 1.0, "sleepy": False, "dozing": False}
+    return {"phase": "evening", "energy": 0.80, "sleepy": False, "dozing": False}
+
 
 def mark_interaction():
     """Resets the idle timer whenever senpai speaks or interacts."""
@@ -66,6 +87,13 @@ def start(cfg):
             now = time.time()
             with _lock:
                 idle_time = now - _last_interaction
+
+            # Push circadian state to 3D VRM avatar
+            try:
+                circ = get_circadian_state(idle_seconds=idle_time)
+                viewer._broadcast_ws({"command": "circadian", **circ})
+            except Exception:
+                pass
 
             if idle_time >= active_interval:
                 # Avoid interrupting in the middle of the night (2 AM to 7 AM)
@@ -115,10 +143,12 @@ def start(cfg):
                         )
                         raw_answer = llm.reply(prompt, cfg, image_b64=screen_b64)
                     else:
+                        hobby = random.choice(MISO_HOBBIES)
                         prompt = (
                             f"[System Event: Senpai has been working quietly at his desk. Your current mood is '{_current_mood}' ({mood_desc}). "
-                            "Make 1 short, spontaneous remark or gentle nudge to senpai in character. "
-                            "Keep it natural, playful or relaxed, and under 15 words.]"
+                            f"Your current personal hobby/activity is: {hobby}. "
+                            "Make 1 short, spontaneous roommate remark, hobby update, or gentle nudge to senpai in character. "
+                            "Keep it natural, playful or relaxed, and under 18 words.]"
                         )
                         raw_answer = llm.reply(prompt, cfg)
 

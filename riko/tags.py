@@ -217,7 +217,7 @@ def _canonical_token(value: str) -> str:
 
 
 def normalize_emotion(value: str | None, default: str = DEFAULT_EMOTION) -> str:
-    """Normalize emotion string against SUPPORTED_EMOTIONS and EMOTION_ALIASES."""
+    """Normalize emotion string against SUPPORTED_EMOTIONS, EMOTION_ALIASES, and 69-emotion contract."""
     fallback = default if default in SUPPORTED_EMOTION_SET else DEFAULT_EMOTION
     if not value or not isinstance(value, str):
         return fallback
@@ -226,6 +226,12 @@ def normalize_emotion(value: str | None, default: str = DEFAULT_EMOTION) -> str:
         return key
     if key in EMOTION_ALIASES:
         return EMOTION_ALIASES[key]
+    try:
+        from riko.po_contract import EMOTION_69_MAP
+        if key in EMOTION_69_MAP:
+            return EMOTION_69_MAP[key]
+    except Exception:
+        pass
     return fallback
 
 

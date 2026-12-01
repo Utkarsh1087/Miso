@@ -15,6 +15,7 @@ from riko import tags, tts
 from riko.config import ROOT
 
 HOST, PORT = "127.0.0.1", 8080
+WS_PORT = 8081
 
 _clips = queue.Queue()          # voice clips waiting for the page
 _finished = threading.Event()   # set when the page says a clip ended
@@ -22,6 +23,46 @@ _page_last_seen = float("-inf") # when the page last polled
 _avatar = None                  # active .vrm file
 _active_avatar_name = "sample_avatar.vrm"
 _is_speaking = False            # True while Riko is outputting speech audio
+_last_barge_in_partial = ""     # Last spoken fragment captured during barge-in
+_ws_clients: set = set()
+_ws_loop = None
+
+
+def consume_barge_in_partial() -> str:
+    """Returns and clears the last spoken partial captured during user barge-in."""
+    global _last_barge_in_partial
+    val = _last_barge_in_partial
+    _last_barge_in_partial = ""
+    return val
+
+
+def _broadcast_ws(payload: dict):
+    """Pushes atomic {audio, emotion, gesture, ...} payload to all WebSocket clients."""
+    if _ws_loop is None or not _ws_clients:
+        return
+    msg = json.dumps(payload)
+
+    async def _send_all():
+        dead = []
+        for ws in list(_ws_clients):
+            try:
+                await ws.send(msg)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            _ws_clients.discard(ws)
+
+    try:
+        import asyncio
+        asyncio.run_coroutine_threadsafe(_send_all(), _ws_loop)
+    except Exception:
+        pass
+
+
+def _push_clip(payload: dict):
+    """Queues clip for HTTP /next fallback AND pushes atomically over WebSocket."""
+    _clips.put(payload)
+    _broadcast_ws(payload)
 
 
 def is_playing() -> bool:
@@ -98,6 +139,35 @@ class _Handler(SimpleHTTPRequestHandler):
         if self.path == "/api/light_status":
             from riko import home_lighting
             return self._send(json.dumps({"status": home_lighting.get_light_status()}).encode(), "application/json")
+        if self.path == "/api/usage":
+            from riko import usage_ledger
+            return self._send(json.dumps(usage_ledger.get_usage_summary()).encode(), "application/json")
+        if self.path == "/api/relationship_stage":
+            from riko import memory
+            return self._send(json.dumps({
+                "current": memory.get_relationship_stage(),
+                "stages": memory.RELATIONSHIP_STAGES,
+            }).encode(), "application/json")
+        if self.path == "/api/tools_status":
+            from riko import mcp_client, iot_bridge
+            status = mcp_client.list_helper_status()
+            status["iot_consent_accepted"] = iot_bridge.is_iot_consent_accepted()
+            status["scenes"] = list(iot_bridge.load_scenes().keys())
+            return self._send(json.dumps(status).encode(), "application/json")
+        if self.path == "/api/preflight":
+            from riko import preflight
+            return self._send(json.dumps(preflight.run_preflight()).encode(), "application/json")
+        if self.path == "/flow":
+            from riko import web_pages
+            return self._send(web_pages.render_flow_html().encode("utf-8"), "text/html; charset=utf-8")
+        if self.path == "/tools":
+            from riko import web_pages
+            disc = ROOT / "docs" / "IOT_DISCLAIMER.md"
+            disc_txt = disc.read_text(encoding="utf-8") if disc.exists() else ""
+            return self._send(web_pages.render_tools_html(disc_txt).encode("utf-8"), "text/html; charset=utf-8")
+        if self.path == "/setup":
+            from riko import web_pages
+            return self._send(web_pages.render_setup_html().encode("utf-8"), "text/html; charset=utf-8")
         if self.path != "/next":
             return super().do_GET()
 
@@ -115,9 +185,62 @@ class _Handler(SimpleHTTPRequestHandler):
             _finished.set()
             return self._send(b"{}", "application/json")
         elif self.path == "/interrupted":
+            global _last_barge_in_partial
+            try:
+                length = int(self.headers.get("content-length", 0))
+                if length > 0:
+                    body = json.loads(self.rfile.read(length).decode("utf-8"))
+                    _last_barge_in_partial = str(body.get("my_partial", "")).strip()
+            except Exception:
+                pass
+            try:
+                from riko import llm
+                llm.cancel_active_generation()
+            except Exception:
+                pass
             _is_speaking = False
             _finished.set()
             return self._send(b"{}", "application/json")
+        elif self.path == "/api/tools_action":
+            try:
+                length = int(self.headers.get("content-length", 0))
+                req_json = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8"))
+                action = req_json.get("action", "")
+                from riko import mcp_client, iot_bridge
+                if action == "accept_iot":
+                    ok = iot_bridge.set_iot_consent(bool(req_json.get("accepted", True)))
+                    return self._send(json.dumps({"iot_consent_accepted": ok}).encode(), "application/json")
+                elif action == "activate_scene":
+                    res = iot_bridge.activate_scene(req_json.get("scene", ""))
+                    return self._send(json.dumps({"result": res}).encode(), "application/json")
+                elif action == "toggle_mcp":
+                    cfg_t = mcp_client.load_tools_config()
+                    cfg_t["enabled"] = bool(req_json.get("enabled", True))
+                    mcp_client.save_tools_config(cfg_t)
+                    return self._send(json.dumps({"enabled": cfg_t["enabled"]}).encode(), "application/json")
+                elif action == "ask":
+                    job = mcp_client.dispatch_helper_ask(
+                        req_json.get("server", "hermes"),
+                        req_json.get("task", ""),
+                        req_json.get("quoted_words", ""),
+                    )
+                    return self._send(json.dumps(job).encode(), "application/json")
+                elif action == "stop_job":
+                    ok = mcp_client.stop_helper_job(req_json.get("job", ""))
+                    return self._send(json.dumps({"stopped": ok}).encode(), "application/json")
+                return self._send(json.dumps({"error": f"Unknown action '{action}'"}).encode(), "application/json")
+            except Exception as e:
+                return self._send(json.dumps({"error": str(e)}).encode(), "application/json")
+        elif self.path == "/api/clear_memory":
+            from riko import vector_memory
+            backup_path = vector_memory.wipe_memory_with_backup()
+            return self._send(json.dumps({"status": "ok", "backup": backup_path}).encode(), "application/json")
+        elif self.path == "/api/consolidate":
+            length = int(self.headers.get("content-length", 0))
+            req_json = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8"))
+            from riko import vector_memory
+            res = vector_memory.consolidate_memories(level=req_json.get("level", "10min"))
+            return self._send(json.dumps(res).encode(), "application/json")
         elif self.path in ["/api/chat", "/api/ask"]:
             try:
                 length = int(self.headers.get("content-length", 0))
@@ -185,6 +308,56 @@ class _Handler(SimpleHTTPRequestHandler):
         pass
 
 
+def _start_ws_server():
+    """Starts the WebSocket push server on WS_PORT (8081) for atomic audio+emotion delivery."""
+    global _ws_loop
+    try:
+        import asyncio
+        import websockets
+    except ImportError:
+        return
+
+    async def _handler(ws):
+        global _is_speaking, _page_last_seen, _last_barge_in_partial
+        _ws_clients.add(ws)
+        _page_last_seen = time.monotonic()
+        try:
+            async for raw in ws:
+                _page_last_seen = time.monotonic()
+                try:
+                    msg = json.loads(raw)
+                except Exception:
+                    continue
+                mtype = msg.get("type")
+                if mtype == "done":
+                    _is_speaking = False
+                    _finished.set()
+                elif mtype == "barge_in":
+                    _last_barge_in_partial = str(msg.get("my_partial", "")).strip()
+                    try:
+                        from riko import llm
+                        llm.cancel_active_generation()
+                    except Exception:
+                        pass
+                    _is_speaking = False
+                    _finished.set()
+                elif mtype == "ping":
+                    await ws.send(json.dumps({"type": "pong"}))
+        finally:
+            _ws_clients.discard(ws)
+
+    async def _serve():
+        global _ws_loop
+        _ws_loop = asyncio.get_running_loop()
+        try:
+            async with websockets.serve(_handler, HOST, WS_PORT):
+                await asyncio.Future()
+        except OSError:
+            pass
+
+    threading.Thread(target=lambda: asyncio.run(_serve()), daemon=True).start()
+
+
 def start(cfg):
     global _avatar, _active_avatar_name
     _avatar = ROOT / cfg["vrm_model"]
@@ -196,6 +369,7 @@ def start(cfg):
     except OSError:
         sys.exit(f"[setup] Port {PORT} is busy (is Riko already running?). Close it or change PORT in riko/viewer.py.")
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    _start_ws_server()
 
 
 def stop_speech():
@@ -208,7 +382,7 @@ def stop_speech():
         except queue.Empty:
             break
     _finished.set()
-    _clips.put({"audio": None, "command": "stop"})
+    _push_clip({"audio": None, "command": "stop"})
 
 
 def switch_avatar(avatar_name: str) -> bool:
@@ -221,14 +395,14 @@ def switch_avatar(avatar_name: str) -> bool:
         return False
     _avatar = p
     _active_avatar_name = avatar_name
-    _clips.put({"command": "switch_avatar", "avatar": avatar_name})
+    _push_clip({"command": "switch_avatar", "avatar": avatar_name})
     print(f"[viewer] Switched active avatar to: {avatar_name}")
     return True
 
 
 def trigger_action(action_name: str):
     """Triggers procedural locomotion or expressive movement (walk, dance, sit, stretch, idle, spin)."""
-    _clips.put({"command": "action", "action": action_name})
+    _push_clip({"command": "action", "action": action_name})
     print(f"[viewer] Triggered avatar action: {action_name}")
 
 
@@ -249,7 +423,7 @@ def play(wav_path, emotion="neutral", intensity=None, gesture=None, text="", vfx
     try:
         if time.monotonic() - _page_last_seen < 5:
             _finished.clear()
-            _clips.put({
+            _push_clip({
                 "audio": f"audio/{wav_path.name}?v={time.time()}",
                 "emotion": resolved_emotion,
                 "intensity": resolved_intensity,
@@ -319,7 +493,7 @@ def play_streaming_sentences(sentences, cfg=None, emotion="neutral", intensity=N
                 break
 
             if time.monotonic() - _page_last_seen < 5:
-                _clips.put({
+                _push_clip({
                     "audio": f"audio/{fname}?v={time.time()}",
                     "emotion": resolved_emotion,
                     "intensity": resolved_intensity,
@@ -357,28 +531,40 @@ def play_sentences(sentences, emotion="neutral", cfg=None, intensity=None, gestu
     _is_speaking = True
     total_dur = 0.0
     try:
+        from concurrent.futures import ThreadPoolExecutor
         _finished.clear()
-        for idx, s in enumerate(sentences):
-            try:
-                fname = f"chunk_{int(time.time() * 1000) % 100000}_{idx}.wav"
-                p = tts.speak(s, cfg, filename=fname)
-                dur = sf.info(p).duration
-                total_dur += dur
-                if time.monotonic() - _page_last_seen < 5:
-                    _clips.put({
-                        "audio": f"audio/{fname}?v={time.time()}",
-                        "emotion": resolved_emotion,
-                        "intensity": resolved_intensity,
-                        "gesture": resolved_gesture if idx == 0 else None,
-                        "vfx": resolved_vfx,
-                        "text": s,
-                    })
-                else:
-                    data, sr = sf.read(p)
-                    sd.play(data, sr)
-                    sd.wait()
-            except Exception as e:
-                print(f"[viewer] streaming chunk note: {e}")
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            # Pre-synthesize next sentence in background while current plays/queues (cuts GPT-SoVITS gap)
+            next_future = pool.submit(tts.speak, sentences[0], cfg, f"chunk_{int(time.time() * 1000) % 100000}_0.wav")
+            for idx, s in enumerate(sentences):
+                if not _is_speaking:
+                    break
+                try:
+                    p = next_future.result()
+                    if idx + 1 < len(sentences) and _is_speaking:
+                        next_future = pool.submit(
+                            tts.speak,
+                            sentences[idx + 1],
+                            cfg,
+                            f"chunk_{int(time.time() * 1000) % 100000}_{idx + 1}.wav",
+                        )
+                    dur = sf.info(p).duration
+                    total_dur += dur
+                    if time.monotonic() - _page_last_seen < 5:
+                        _push_clip({
+                            "audio": f"audio/{p.name}?v={time.time()}",
+                            "emotion": resolved_emotion,
+                            "intensity": resolved_intensity,
+                            "gesture": resolved_gesture if idx == 0 else None,
+                            "vfx": resolved_vfx,
+                            "text": s,
+                        })
+                    else:
+                        data, sr = sf.read(p)
+                        sd.play(data, sr)
+                        sd.wait()
+                except Exception as e:
+                    print(f"[viewer] streaming chunk note: {e}")
 
         # Wait until the web client finishes playing all queued sentences
         if time.monotonic() - _page_last_seen < 5 and total_dur > 0:

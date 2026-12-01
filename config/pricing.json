@@ -1,0 +1,11 @@
+{
+  "models": {
+    "gpt-4.1-mini": { "input_per_1m": 0.40, "output_per_1m": 1.60, "cached_input_per_1m": 0.10 },
+    "gpt-4o-mini": { "input_per_1m": 0.15, "output_per_1m": 0.60, "cached_input_per_1m": 0.075 },
+    "openai/gpt-oss-120b": { "input_per_1m": 0.15, "output_per_1m": 0.75, "cached_input_per_1m": 0.075 },
+    "llama-3.3-70b-versatile": { "input_per_1m": 0.59, "output_per_1m": 0.79, "cached_input_per_1m": 0.30 },
+    "google/gemma-3-27b-it": { "input_per_1m": 0.10, "output_per_1m": 0.20, "cached_input_per_1m": 0.05 },
+    "qwen-plus": { "input_per_1m": 0.40, "output_per_1m": 1.20, "cached_input_per_1m": 0.20 },
+    "ollama/*": { "input_per_1m": 0.0, "output_per_1m": 0.0, "cached_input_per_1m": 0.0 }
+  }
+}

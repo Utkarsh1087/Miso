@@ -64,6 +64,11 @@ def add_episode(summary: str, emotion: str = "neutral", tags: list[str] | None =
             episodes.append(ep)
             save_episodes(episodes)
             print(f"[memory] Milestone episode recorded: '{ep['summary']}'")
+            try:
+                from riko import vector_memory
+                vector_memory.add_memory_record(ep["summary"], source="episode", tags=ep.get("tags", []))
+            except Exception:
+                pass
     return ep
 
 
@@ -551,6 +556,25 @@ def apply_affection_delta(raw_tag_content: str):
                 break
             except Exception:
                 pass
+
+
+RELATIONSHIP_STAGES = [
+    {"index": 0, "name": "Stranger", "min_affection": 0, "tone": "Guarded, sharp, and skeptical"},
+    {"index": 1, "name": "Acquaintance", "min_affection": 15, "tone": "Snarky tsundere roommate"},
+    {"index": 2, "name": "Friend", "min_affection": 35, "tone": "Playful, teasing, secretly helpful"},
+    {"index": 3, "name": "Trusted Partner", "min_affection": 60, "tone": "Warm under the sass, protective"},
+    {"index": 4, "name": "Soulmate", "min_affection": 85, "tone": "Deeply devoted, affectionate, soft-spoken when alone"},
+]
+
+
+def get_relationship_stage(affection: int | None = None) -> dict:
+    """Returns the current named relationship stage based on affection."""
+    val = get_affection() if affection is None else int(affection)
+    chosen = RELATIONSHIP_STAGES[0]
+    for stage in RELATIONSHIP_STAGES:
+        if val >= stage["min_affection"]:
+            chosen = stage
+    return {**chosen, "affection": val}
 
 
 def get_memory_context() -> str:

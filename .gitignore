@@ -29,3 +29,8 @@ screenshots/*.png
 miso/
 sandbox/*.py
 !sandbox/.gitkeep
+memory_f/
+memory_backups/
+logs/
+usage_ledger.json
+config/tools.json

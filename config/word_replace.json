@@ -1,0 +1,21 @@
+{
+  "replacements": {
+    "API": "A P I",
+    "UI": "U I",
+    "MCP": "M C P",
+    "MQTT": "M Q T T",
+    "LLM": "L L M",
+    "TTS": "T T S",
+    "VRAM": "V RAM",
+    "GPU": "G P U",
+    "CPU": "C P U",
+    "JSON": "Jason",
+    "KTANE": "Keep Talking and Nobody Explodes",
+    "VS Code": "V S Code",
+    "GitHub": "Git Hub",
+    "btw": "by the way",
+    "tbh": "to be honest",
+    "idk": "I don't know",
+    "imo": "in my opinion"
+  }
+}

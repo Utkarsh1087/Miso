@@ -17,6 +17,11 @@ except ImportError:
     webrtcvad = None
     _vad = None
 from faster_whisper import WhisperModel
+try:
+    from faster_whisper.vad import get_vad_model as _get_silero_vad
+    _silero_vad = _get_silero_vad()
+except Exception:
+    _silero_vad = None
 from openai import OpenAI
 
 from riko.config import need_key
@@ -83,30 +88,47 @@ def record_push_to_talk(cfg=None):
     return wav.getvalue()
 
 
+def is_speech_silero(float_audio_1d: np.ndarray, threshold: float = 0.45) -> bool:
+    """Runs CPU ONNX Silero VAD v6 on a 1D float32 audio chunk (returns True if speech probability >= threshold)."""
+    if _silero_vad is None or float_audio_1d is None or len(float_audio_1d) == 0:
+        return False
+    try:
+        arr = np.asarray(float_audio_1d, dtype=np.float32).reshape(-1)
+        if len(arr) < 512:
+            arr = np.pad(arr, (0, 512 - len(arr)))
+        probs = _silero_vad(arr)
+        prob = float(np.max(probs)) if len(probs) > 0 else 0.0
+        return prob >= threshold
+    except Exception:
+        return False
+
+
 def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0, on_speech_start=None, allow_barge_in=True, vad_threshold=0.005, cfg=None):
-    """Hands-free voice detection powered by WebRTC VAD and dynamic ambient noise calibration."""
+    """Hands-free voice detection powered by Silero VAD (CPU ONNX) with WebRTC VAD fallback."""
     device_idx = find_input_device(cfg)
     dev_name = sd.query_devices(device_idx)['name'] if device_idx is not None else "Default Mic"
-    
-    # 20ms frame = 320 samples at 16000Hz (exact standard frame for WebRTC VAD)
-    frame_size = int(SAMPLE_RATE * 0.02)  # 320 samples
+
+    # 512 samples (32ms at 16kHz) for Silero VAD; 320 samples (20ms) for WebRTC VAD fallback
+    use_silero = _silero_vad is not None
+    frame_sec = 0.032 if use_silero else 0.02
+    frame_size = 512 if use_silero else int(SAMPLE_RATE * 0.02)
     chunks = []
     pre_buffer = []
     speaking = False
     silence_chunks = 0
     voice_frames = 0
     interrupt_frames = 0
-    max_silence = max(15, int(silence_duration / 0.02))   # ~40 frames for 0.8s
-    max_total_chunks = int(max_duration / 0.02)          # ~500 frames for 10s
+    max_silence = max(12, int(silence_duration / frame_sec))
+    max_total_chunks = int(max_duration / frame_sec)
 
     with sd.InputStream(samplerate=SAMPLE_RATE, channels=1, dtype="int16", blocksize=frame_size, device=device_idx) as stream:
-        # Sample ambient background noise for 200ms (10 frames)
+        # Sample ambient background noise for ~200ms
         noise_samples = []
-        for _ in range(10):
+        for _ in range(8 if use_silero else 10):
             d, _ = stream.read(frame_size)
             noise_samples.append(d)
             pre_buffer.append(d.copy())
-        
+
         flat_noise = np.concatenate(noise_samples).astype(np.float32) / 32768.0
         ambient_rms = float(np.sqrt(np.mean(flat_noise**2)))
         speech_threshold = max(vad_threshold, ambient_rms * 1.30)
@@ -116,11 +138,13 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
         while True:
             data, _ = stream.read(frame_size)
             raw_bytes = data.tobytes()
-            float_data = data.astype(np.float32) / 32768.0
+            float_data = data.astype(np.float32).reshape(-1) / 32768.0
             rms = float(np.sqrt(np.mean(float_data**2)))
 
-            # Neural WebRTC VAD speech check
-            if _vad:
+            # Neural Silero VAD (CPU ONNX) primary, WebRTC VAD fallback
+            if use_silero:
+                vad_voice = is_speech_silero(float_data, threshold=0.45)
+            elif _vad:
                 try:
                     vad_voice = _vad.is_speech(raw_bytes, SAMPLE_RATE)
                 except Exception:

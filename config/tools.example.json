@@ -1,0 +1,17 @@
+{
+  "enabled": false,
+  "mcpServers": {
+    "hermes": {
+      "kind": "agent",
+      "enabled": false,
+      "url": "http://127.0.0.1:8642",
+      "api_key_env": "HERMES_API_KEY"
+    },
+    "nanomuse": {
+      "kind": "agent",
+      "enabled": false,
+      "url": "http://127.0.0.1:8787",
+      "api_key_env": "NANOMUSE_TOKEN"
+    }
+  }
+}

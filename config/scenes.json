@@ -1,0 +1,25 @@
+{
+  "scenes": {
+    "study": {
+      "description": "Bright cool focus lighting",
+      "arduino_light": "on",
+      "mqtt_topics": {
+        "home/desk/lamp/set": "{\"state\": \"ON\", \"brightness\": 230, \"color_temp\": 250}"
+      }
+    },
+    "cozy": {
+      "description": "Warm relaxed evening vibe",
+      "arduino_light": "on",
+      "mqtt_topics": {
+        "home/desk/lamp/set": "{\"state\": \"ON\", \"brightness\": 110, \"color_temp\": 450}"
+      }
+    },
+    "sleep": {
+      "description": "All room lights off for sleep",
+      "arduino_light": "off",
+      "mqtt_topics": {
+        "home/desk/lamp/set": "{\"state\": \"OFF\"}"
+      }
+    }
+  }
+}
