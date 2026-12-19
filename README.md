@@ -1,6 +1,6 @@
 # 🌸 Miso - 3D AI Anime Desktop Companion & Voice Assistant
 
-[![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Utkarsh1087/Riku)
+[![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Utkarsh1087/Miso)
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Electron: 24.8+](https://img.shields.io/badge/Electron-24.8%2B-47848F?style=for-the-badge&logo=electron&logoColor=white)](https://www.electronjs.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green?style=for-the-badge)](LICENSE)
@@ -69,8 +69,8 @@ flowchart TD
 
 ### 1. Clone & Install Dependencies
 ```powershell
-git clone https://github.com/Utkarsh1087/Riku.git
-cd Riku
+git clone https://github.com/Utkarsh1087/Miso.git
+cd Miso
 
 # Install Node dependencies
 npm install
