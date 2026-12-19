@@ -97,6 +97,8 @@ def _observer_loop(cfg: dict):
         cap.read()
 
     prev_gray = None
+    baseline_gray = None
+    last_baseline_time = time.time()
     consecutive_motion = 0
 
     try:
@@ -118,28 +120,42 @@ def _observer_loop(cfg: dict):
 
             if prev_gray is None:
                 prev_gray = gray
+                baseline_gray = gray
                 time.sleep(0.1)
                 continue
 
+            # 1. Fast frame-to-frame motion
             diff = cv2.absdiff(prev_gray, gray)
             thresh = cv2.threshold(diff, 25, 255, cv2.THRESH_BINARY)[1]
             motion_ratio = np.count_nonzero(thresh) / float(thresh.size)
             prev_gray = gray
 
+            # 2. Slow scene change vs 5s baseline (catches calmly holding up a phone/object)
+            b_diff = cv2.absdiff(baseline_gray, gray)
+            b_thresh = cv2.threshold(b_diff, 28, 255, cv2.THRESH_BINARY)[1]
+            scene_change_ratio = np.count_nonzero(b_thresh) / float(b_thresh.size)
+
             now = time.time()
-            # If significant visual movement detected
-            if motion_ratio > motion_threshold:
+            slow_threshold = max(0.035, motion_threshold * 0.55)
+            if motion_ratio > motion_threshold or scene_change_ratio > slow_threshold:
                 consecutive_motion += 1
             else:
                 consecutive_motion = max(0, consecutive_motion - 1)
+                if now - last_baseline_time > 5.0:
+                    baseline_gray = gray
+                    last_baseline_time = now
 
-            # Trigger event evaluation after 2 consecutive active motion frames with debounce
-            if consecutive_motion >= 2 and (now - _last_motion_event_time > 15.0):
+            # Trigger event evaluation after 2 consecutive active frames with 6s debounce,
+            # OR periodic 50s refresh so Miso still notices steady posture/activities while sitting still
+            periodic_refresh = (now - _last_motion_event_time > 50.0)
+            if (consecutive_motion >= 2 and (now - _last_motion_event_time > 6.0)) or periodic_refresh:
                 consecutive_motion = 0
                 _last_motion_event_time = now
+                baseline_gray = gray
+                last_baseline_time = now
 
                 # Capture clean snapshot for Vision LLM
-                _, buffer = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
+                _, buffer = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 82])
                 image_b64 = base64.b64encode(buffer).decode("utf-8")
 
                 # Process event asynchronously in a worker thread so video stream never stutters
@@ -164,32 +180,45 @@ def _evaluate_visual_event(image_b64: str, cfg: dict, speech_cooldown: float, au
     global _last_spoken_time
     import os
     from openai import OpenAI
-    from riko import heartbeat
+    from riko import groq_pool, heartbeat
 
-    groq_key = os.getenv("GROQ_API_KEY")
-    if not groq_key:
+    if not groq_pool.has_groq_key():
         return
 
+    # Gather lightweight context (recent visual timeline + active window title)
+    recent_events = memory.get_recent_visual_events(300)
+    prior_ctx = f"\nRecent observations: {'; '.join(recent_events[-2:])}" if recent_events else ""
+    win_title = ""
+    try:
+        import pygetwindow as gw
+        aw = gw.getActiveWindow()
+        if aw and getattr(aw, "title", None):
+            win_title = f"\nActive PC window: {aw.title.strip()[:80]}"
+    except Exception:
+        pass
+
     prompt = (
-        "You are the visual observer for an AI desktop companion named Miso watching senpai (Utkarsh) through the webcam.\n"
+        "You are the visual observer for an AI roommate named Miso watching Utkarsh through the webcam."
+        f"{prior_ctx}{win_title}\n"
         "Look at this image and output EXACTLY two lines in this format:\n"
-        "DESCRIPTION: <1 short factual phrase of what senpai is doing, e.g. 'Utkarsh took a drink of water', 'Utkarsh stood up', 'Utkarsh returned to desk', 'Utkarsh is holding an object', 'Utkarsh is resting head'>\n"
-        "ACTION: <either '[SILENT]' if it is normal/mundane/unimportant, OR '[SPEAK: <emotion>] <1 short deadpan snarky comment>' if it is noteworthy, funny, or teasing-worthy without any tildes (~)>"
+        "DESCRIPTION: <1 concise factual sentence describing Utkarsh's posture, facial expression, and any object he is holding or wearing, e.g. 'Utkarsh is leaning forward smiling while holding a phone toward the camera'>\n"
+        "ACTION: <If Utkarsh is holding or showing ANY object, phone, screen, food/drink, or gesture toward the camera, OR visibly reacted / arrived, ALWAYS respond with '[SPEAK: <emotion>] <1 short natural, witty, human-like remark without any tildes (~)>'. Only output '[SILENT]' if he is just sitting normally doing nothing new.>"
     )
 
     try:
-        client = OpenAI(api_key=groq_key, base_url="https://api.groq.com/openai/v1")
-        res = client.chat.completions.create(
-            model="qwen/qwen3.8-27b",
-            messages=[{
-                "role": "user",
-                "content": [
-                    {"type": "text", "text": prompt},
-                    {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}}
-                ]
-            }],
-            max_tokens=150,
-            temperature=0.4
+        res = groq_pool.call_with_rotation(
+            lambda client: client.chat.completions.create(
+                model="qwen/qwen3.8-27b",
+                messages=[{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": prompt},
+                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}}
+                    ]
+                }],
+                max_tokens=220,
+                temperature=0.4
+            )
         )
         content = res.choices[0].message.content.strip()
 
@@ -208,14 +237,20 @@ def _evaluate_visual_event(image_b64: str, cfg: dict, speech_cooldown: float, au
         if not auto_react or "[SILENT]" in action.upper() or not action:
             return
 
-        # STRICT CONVERSATION PRIORITY: Do NOT interrupt if senpai or Riko is currently in a turn
+        # If Miso/ASR is momentarily busy (e.g. filtering background noise), wait briefly up to 6s instead of dropping
+        wait_deadline = time.time() + 6.0
+        while (viewer.is_playing() or heartbeat.is_busy()) and time.time() < wait_deadline:
+            time.sleep(0.25)
+
         if viewer.is_playing() or heartbeat.is_busy():
             print("[vision] Event logged to memory, but spoken reaction skipped (conversation active).")
             return
 
-        # Check cooldown to prevent chatty interruptions
+        # Check cooldown (shortened to 8s when showing an object/screen/phone to camera)
         now = time.time()
-        if now - _last_spoken_time < speech_cooldown:
+        showing_something = any(w in (description + " " + action).lower() for w in ("hold", "holding", "show", "showing", "phone", "screen", "camera", "cup", "bottle", "paper", "book", "hand"))
+        effective_cooldown = min(speech_cooldown, 8.0) if showing_something else speech_cooldown
+        if now - _last_spoken_time < effective_cooldown:
             return
 
         # Parse emotion and spoken remark

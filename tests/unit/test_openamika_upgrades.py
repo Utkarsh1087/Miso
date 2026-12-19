@@ -146,6 +146,8 @@ class TestOpenAmikaUpgrades(unittest.TestCase):
         day = heartbeat.get_circadian_state(hour=14, idle_seconds=10)
         self.assertFalse(day["sleepy"])
         self.assertGreaterEqual(audio_beat.get_system_audio_peak(), 0.0)
+        self.assertIn(heartbeat.choose_spontaneous_behavior("curious", True), ("silence", "screen", "hobby"))
+        self.assertIn(heartbeat.choose_spontaneous_behavior("chill", False), ("silence", "hobby"))
 
 
 if __name__ == "__main__":

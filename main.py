@@ -10,6 +10,7 @@ Run:  uv run main.py                 (uses asr / tts from character_config.yaml)
 import argparse
 import datetime
 import os
+import signal
 import sys
 import threading
 import time
@@ -27,7 +28,7 @@ def main():
             pass
     parser = argparse.ArgumentParser(description="Talk to Riko.")
     parser.add_argument("--asr", choices=["local", "groq"], help="speech to text (overrides the config)")
-    parser.add_argument("--tts", choices=["sovits", "fish"], help="her voice (overrides the config)")
+    parser.add_argument("--tts", choices=["sovits"], help="her voice (overrides the config)")
     parser.add_argument("--hands-free", action="store_true", help="continuous listening without pressing Enter")
     parser.add_argument("--check", action="store_true", help="run pre-flight checks and exit")
     parser.add_argument("--diagnose", action="store_true", help="bundle diagnostic zip in logs/ and exit")
@@ -49,7 +50,22 @@ def main():
         print(f"[memory] Backed up to {bp} and wiped active memory.")
         return
 
+    preflight.kill_stale_instance("miso")
     preflight.record_instance_pid("miso")
+
+    def _handle_exit_signal(signum, frame):
+        try:
+            viewer.stop_speech()
+        except Exception:
+            pass
+        raise KeyboardInterrupt
+
+    for _sig in (signal.SIGINT, getattr(signal, "SIGTERM", None)):
+        if _sig is not None:
+            try:
+                signal.signal(_sig, _handle_exit_signal)
+            except Exception:
+                pass
     cfg["asr"] = args.asr or cfg["asr"]
     cfg["tts"] = args.tts or cfg["tts"]
     if args.hands_free:
@@ -94,7 +110,7 @@ def main():
             emotion = parsed.emotion
             clean_answer = parsed.clean_text
             print(f"[{emotion.upper()}:{parsed.intensity}] Miso: {clean_answer}")
-            viewer.play(tts.speak(clean_answer, cfg), emotion=emotion, intensity=parsed.intensity, gesture=parsed.gesture, text=clean_answer)
+            viewer.play(tts.speak(clean_answer, cfg), emotion=emotion, intensity=parsed.intensity, gesture=parsed.gesture, text=clean_answer, rich_emotion=parsed.rich_emotion, rich_intensity=parsed.rich_intensity, pose_clip=parsed.pose_clip, vrma_clip=parsed.vrma_clip)
         except Exception as e:
             print(f"[hotkey error] {e}")
 
@@ -106,7 +122,7 @@ def main():
             emotion = parsed.emotion
             clean_answer = parsed.clean_text
             print(f"[{emotion.upper()}:{parsed.intensity}] Miso: {clean_answer}")
-            viewer.play(tts.speak(clean_answer, cfg), emotion=emotion, intensity=parsed.intensity, gesture=parsed.gesture, text=clean_answer)
+            viewer.play(tts.speak(clean_answer, cfg), emotion=emotion, intensity=parsed.intensity, gesture=parsed.gesture, text=clean_answer, rich_emotion=parsed.rich_emotion, rich_intensity=parsed.rich_intensity, pose_clip=parsed.pose_clip, vrma_clip=parsed.vrma_clip)
         except Exception as e:
             print(f"[hotkey error] {e}")
 
@@ -151,10 +167,10 @@ def main():
             print(f"\nMiso (startup): [{emotion.upper()}:{intensity}] {clean_answer}\n", flush=True)
             sentences = tts.split_into_sentences(clean_answer)
             if len(sentences) > 1 and (time.monotonic() - viewer._page_last_seen < 5):
-                viewer.play_sentences(sentences, emotion=emotion, cfg=cfg, intensity=intensity, gesture=gesture)
+                viewer.play_sentences(sentences, emotion=emotion, cfg=cfg, intensity=intensity, gesture=gesture, rich_emotion=parsed.rich_emotion, rich_intensity=parsed.rich_intensity, pose_clip=parsed.pose_clip, vrma_clip=parsed.vrma_clip)
             else:
                 wav_path = tts.speak(clean_answer, cfg)
-                viewer.play(wav_path, emotion=emotion, intensity=intensity, gesture=gesture, text=clean_answer)
+                viewer.play(wav_path, emotion=emotion, intensity=intensity, gesture=gesture, text=clean_answer, rich_emotion=parsed.rich_emotion, rich_intensity=parsed.rich_intensity, pose_clip=parsed.pose_clip, vrma_clip=parsed.vrma_clip)
         except Exception as e:
             pass
 
@@ -185,13 +201,7 @@ def main():
             
             print(f"\nYou: {text}", flush=True)
 
-            # Wake Word Filter (optional for hands-free mode)
-            if cfg.get("hands_free") and cfg.get("require_wake_word"):
-                lower_text = text.lower()
-                wake_names = ["miso", "meeso", "hey miso", "hi miso", "ok miso", "riko", "riku"]
-                if not any(w in lower_text for w in wake_names):
-                    heartbeat.set_busy(False)
-                    continue
+            # Skip wake-word filtering — rely on VAD threshold instead
 
             # Verify speaker voice identity if enrolled
             speaker_tag = ""
@@ -200,6 +210,11 @@ def main():
                 if is_senpai:
                     speaker_tag = "[Speaker: Utkarsh Senpai] "
                 elif status == "stranger_detected":
+                    lower_t = text.lower()
+                    if not any(w in lower_t for w in ("miso", "riko", "riku")):
+                        print(f"[ears] 🔇 Ignored non-Utkarsh voice ({confidence:.2f}): {text[:60]}", flush=True)
+                        heartbeat.set_busy(False)
+                        continue
                     speaker_tag = "[Speaker: Unfamiliar Stranger (Voice does NOT match Senpai)] "
 
             barge_in_partial = viewer.consume_barge_in_partial()
@@ -221,20 +236,43 @@ def main():
                 intensity = 2
                 gesture = None
 
-            clean_answer, pause_ms = po_contract.extract_pause_ms(clean_answer)
-            spoken_answer = po_contract.apply_word_replacements(
-                po_contract.maybe_add_vocal_filler(clean_answer, emotion)
-            )
-
-            print(f"Miso: [{emotion.upper()}:{intensity}] {clean_answer}\n", flush=True)
-            memory.update_session_active()
-
-            sentences = tts.split_into_sentences(spoken_answer)
-            if len(sentences) > 1 and (time.monotonic() - viewer._page_last_seen < 5):
-                viewer.play_sentences(sentences, emotion=emotion, cfg=cfg, intensity=intensity, gesture=gesture)
+            segments = tags.parse_tagged_segments(raw_answer)
+            if len(segments) > 1 and (time.monotonic() - viewer._page_last_seen < 5):
+                stream_items = []
+                for seg in segments:
+                    seg_text, seg_pause = po_contract.extract_pause_ms(seg.clean_text)
+                    seg_spoken = po_contract.apply_word_replacements(seg_text)
+                    if not seg_spoken:
+                        seg_spoken = " "
+                    stream_items.append({
+                        "text": seg_spoken,
+                        "emotion": seg.emotion,
+                        "intensity": seg.intensity,
+                        "gesture": seg.gesture,
+                        "vfx": seg.vfx,
+                        "rich_emotion": seg.rich_emotion,
+                        "rich_intensity": seg.rich_intensity,
+                        "pose_clip": seg.pose_clip,
+                        "vrma_clip": seg.vrma_clip,
+                        "custom_pose": seg.custom_pose,
+                    })
+                print(f"Miso: [{emotion.upper()}:{intensity}] ({len(stream_items)} reactions)\n", flush=True)
+                memory.update_session_active()
+                viewer.play_streaming_sentences(stream_items, cfg=cfg)
+                pause_ms = 0
             else:
-                wav_path = tts.speak(spoken_answer, cfg)
-                viewer.play(wav_path, emotion=emotion, intensity=intensity, gesture=gesture, text=clean_answer)
+                clean_answer, pause_ms = po_contract.extract_pause_ms(clean_answer)
+                spoken_answer = po_contract.apply_word_replacements(clean_answer)
+
+                print(f"Miso: [{emotion.upper()}:{intensity}] {clean_answer}\n", flush=True)
+                memory.update_session_active()
+
+                sentences = tts.split_into_sentences(spoken_answer)
+                if len(sentences) > 1 and (time.monotonic() - viewer._page_last_seen < 5):
+                    viewer.play_sentences(sentences, emotion=emotion, cfg=cfg, intensity=intensity, gesture=gesture, rich_emotion=parsed.rich_emotion, rich_intensity=parsed.rich_intensity, pose_clip=parsed.pose_clip, vrma_clip=parsed.vrma_clip, custom_pose=parsed.custom_pose)
+                else:
+                    wav_path = tts.speak(spoken_answer, cfg)
+                    viewer.play(wav_path, emotion=emotion, intensity=intensity, gesture=gesture, text=clean_answer, rich_emotion=parsed.rich_emotion, rich_intensity=parsed.rich_intensity, pose_clip=parsed.pose_clip, vrma_clip=parsed.vrma_clip, custom_pose=parsed.custom_pose)
             if pause_ms > 0:
                 time.sleep(pause_ms / 1000.0)
             time.sleep(0.35)  # Acoustic room decay

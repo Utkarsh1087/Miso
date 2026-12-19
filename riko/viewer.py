@@ -4,6 +4,7 @@ import queue
 import sys
 import threading
 import time
+import uuid
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
@@ -23,9 +24,12 @@ _page_last_seen = float("-inf") # when the page last polled
 _avatar = None                  # active .vrm file
 _active_avatar_name = "sample_avatar.vrm"
 _is_speaking = False            # True while Riko is outputting speech audio
+_streaming_active = False       # True while a multi-chunk stream is still synthesizing/pushing
 _last_barge_in_partial = ""     # Last spoken fragment captured during barge-in
 _ws_clients: set = set()
 _ws_loop = None
+_SESSION_ID = uuid.uuid4().hex[:12]
+_last_pet_reaction_ts = 0.0
 
 
 def consume_barge_in_partial() -> str:
@@ -61,6 +65,8 @@ def _broadcast_ws(payload: dict):
 
 def _push_clip(payload: dict):
     """Queues clip for HTTP /next fallback AND pushes atomically over WebSocket."""
+    if payload.get("audio"):
+        payload.setdefault("session_id", _SESSION_ID)
     _clips.put(payload)
     _broadcast_ws(payload)
 
@@ -157,6 +163,13 @@ class _Handler(SimpleHTTPRequestHandler):
         if self.path == "/api/preflight":
             from riko import preflight
             return self._send(json.dumps(preflight.run_preflight()).encode(), "application/json")
+        if self.path == "/api/active_window":
+            from riko import tools
+            return self._send(json.dumps(tools.get_active_desktop_windows()).encode(), "application/json")
+        if self.path == "/motions":
+            p = ROOT / "client" / "motions.html"
+            if p.exists():
+                return self._send(p.read_bytes(), "text/html; charset=utf-8")
         if self.path == "/flow":
             from riko import web_pages
             return self._send(web_pages.render_flow_html().encode("utf-8"), "text/html; charset=utf-8")
@@ -179,9 +192,10 @@ class _Handler(SimpleHTTPRequestHandler):
         self._send(json.dumps(item).encode(), "application/json")
 
     def do_POST(self):
-        global _is_speaking
+        global _is_speaking, _streaming_active
         if self.path == "/done":
-            _is_speaking = False
+            if not _streaming_active:
+                _is_speaking = False
             _finished.set()
             return self._send(b"{}", "application/json")
         elif self.path == "/interrupted":
@@ -198,6 +212,7 @@ class _Handler(SimpleHTTPRequestHandler):
                 llm.cancel_active_generation()
             except Exception:
                 pass
+            _streaming_active = False
             _is_speaking = False
             _finished.set()
             return self._send(b"{}", "application/json")
@@ -231,6 +246,67 @@ class _Handler(SimpleHTTPRequestHandler):
                 return self._send(json.dumps({"error": f"Unknown action '{action}'"}).encode(), "application/json")
             except Exception as e:
                 return self._send(json.dumps({"error": str(e)}).encode(), "application/json")
+        elif self.path == "/api/test_motion":
+            try:
+                length = int(self.headers.get("content-length", 0))
+                req_json = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8"))
+                from riko.emotions_24 import clamp_rich_intensity, normalize_rich_emotion, resolve_extra_vrma, resolve_pose_clip
+                raw_emo = req_json.get("rich_emotion") or req_json.get("emotion") or "neutral"
+                raw_int = req_json.get("rich_intensity") or req_json.get("intensity") or 2
+                norm_emo = tags.normalize_emotion(raw_emo)
+                clamped_int = tags.clamp_intensity(raw_int)
+                visual = tags.emotion_to_visual_state(norm_emo, clamped_int)
+                payload = {
+                    "command": "preview",
+                    "action": req_json.get("action"),
+                    "emotion": visual["emotion"],
+                    "intensity": visual["intensity"],
+                    "vfx": visual["vfx"],
+                    "gesture": tags.normalize_gesture(req_json.get("gesture")),
+                    "vrma_clip": resolve_extra_vrma(req_json.get("vrma_clip")),
+                    "pose_clip": resolve_pose_clip(req_json.get("pose_clip")),
+                    "rich_emotion": normalize_rich_emotion(raw_emo, default="neutral"),
+                    "rich_intensity": clamp_rich_intensity(raw_int),
+                }
+                _push_clip(payload)
+                return self._send(json.dumps({"ok": True, **payload}).encode(), "application/json")
+            except Exception as e:
+                return self._send(json.dumps({"error": str(e)}).encode(), "application/json")
+        elif self.path == "/api/pet_event":
+            global _last_pet_reaction_ts
+            try:
+                length = int(self.headers.get("content-length", 0))
+                req_json = json.loads((self.rfile.read(length) if length > 0 else b"{}").decode("utf-8"))
+                ev = str(req_json.get("event", "")).strip().lower()
+                part = str(req_json.get("part", "body")).strip().lower()
+                now_ts = time.monotonic()
+                if ev in ("grabbed", "flung", "perched") and (now_ts - _last_pet_reaction_ts) >= 7.0 and not _is_speaking:
+                    _last_pet_reaction_ts = now_ts
+                    print(f"[viewer] pet_event: {ev} ({part})", flush=True)
+
+                    def _react():
+                        try:
+                            from riko import config, llm, tags, tts
+                            cfg = config.load_config()
+                            if ev == "flung":
+                                prompt = f"[Desktop Interaction: Utkarsh just grabbed you by the {part} and flung you across his screen! React in 1 short, snappy, indignant anime line with [angry:2] or [flustered:2].]"
+                            elif ev == "grabbed":
+                                prompt = f"[Desktop Interaction: Utkarsh just picked you up by your {part} on his desktop! React in 1 short, cheeky anime line with [flustered:2] or [annoyed:2].]"
+                            else:
+                                prompt = "[Desktop Interaction: You just hopped onto the top edge of Utkarsh's active window! Make 1 short playful remark about sitting on his window.]"
+                            raw = llm.reply(prompt, cfg, save_to_history=False)
+                            parsed = tags.parse_reply_tags(raw or "", default_emotion="flustered")
+                            clean = parsed.clean_text
+                            if clean:
+                                wav = tts.speak(clean, cfg)
+                                play(wav, emotion=parsed.emotion, intensity=parsed.intensity, gesture=parsed.gesture, text=clean, rich_emotion=parsed.rich_emotion, rich_intensity=parsed.rich_intensity, pose_clip=parsed.pose_clip, vrma_clip=parsed.vrma_clip)
+                        except Exception as ex:
+                            print(f"[viewer] pet_event reaction note: {ex}")
+
+                    threading.Thread(target=_react, daemon=True).start()
+                return self._send(json.dumps({"ok": True}).encode(), "application/json")
+            except Exception as e:
+                return self._send(json.dumps({"error": str(e)}).encode(), "application/json")
         elif self.path == "/api/clear_memory":
             from riko import vector_memory
             backup_path = vector_memory.wipe_memory_with_backup()
@@ -261,6 +337,10 @@ class _Handler(SimpleHTTPRequestHandler):
                         "gesture": parsed.gesture,
                         "vfx": parsed.vfx,
                         "sfx": parsed.sfx,
+                        "rich_emotion": parsed.rich_emotion,
+                        "rich_intensity": parsed.rich_intensity,
+                        "pose_clip": parsed.pose_clip,
+                        "vrma_clip": parsed.vrma_clip,
                     }).encode(), "application/json")
             except Exception as e:
                 import traceback
@@ -318,7 +398,7 @@ def _start_ws_server():
         return
 
     async def _handler(ws):
-        global _is_speaking, _page_last_seen, _last_barge_in_partial
+        global _is_speaking, _streaming_active, _page_last_seen, _last_barge_in_partial
         _ws_clients.add(ws)
         _page_last_seen = time.monotonic()
         try:
@@ -330,7 +410,8 @@ def _start_ws_server():
                     continue
                 mtype = msg.get("type")
                 if mtype == "done":
-                    _is_speaking = False
+                    if not _streaming_active:
+                        _is_speaking = False
                     _finished.set()
                 elif mtype == "barge_in":
                     _last_barge_in_partial = str(msg.get("my_partial", "")).strip()
@@ -339,6 +420,7 @@ def _start_ws_server():
                         llm.cancel_active_generation()
                     except Exception:
                         pass
+                    _streaming_active = False
                     _is_speaking = False
                     _finished.set()
                 elif mtype == "ping":
@@ -374,7 +456,8 @@ def start(cfg):
 
 def stop_speech():
     """Barge-In: Instantly stops current speech playback on the avatar."""
-    global _is_speaking
+    global _is_speaking, _streaming_active
+    _streaming_active = False
     _is_speaking = False
     while not _clips.empty():
         try:
@@ -406,9 +489,22 @@ def trigger_action(action_name: str):
     print(f"[viewer] Triggered avatar action: {action_name}")
 
 
-def play(wav_path, emotion="neutral", intensity=None, gesture=None, text="", vfx=None):
+def play(
+    wav_path,
+    emotion="neutral",
+    intensity=None,
+    gesture=None,
+    text="",
+    vfx=None,
+    rich_emotion=None,
+    rich_intensity=None,
+    pose_clip=None,
+    vrma_clip=None,
+    custom_pose=None,
+):
     """Play voice on the avatar page or speakers."""
     global _is_speaking
+    from riko.emotions_24 import clamp_rich_intensity, normalize_rich_emotion, resolve_extra_vrma, resolve_pose_clip
     norm_emo = tags.normalize_emotion(emotion)
     resolved_intensity = tags.clamp_intensity(
         intensity if intensity is not None else (1 if norm_emo == "neutral" else tags.DEFAULT_INTENSITY)
@@ -416,7 +512,11 @@ def play(wav_path, emotion="neutral", intensity=None, gesture=None, text="", vfx
     visual = tags.emotion_to_visual_state(norm_emo, resolved_intensity)
     resolved_emotion = visual["emotion"]
     resolved_gesture = tags.normalize_gesture(gesture)
+    resolved_vrma_clip = resolve_extra_vrma(vrma_clip or gesture)
     resolved_vfx = vfx if vfx is not None else visual["vfx"]
+    resolved_rich_emo = normalize_rich_emotion(rich_emotion or emotion, default="neutral")
+    resolved_rich_int = clamp_rich_intensity(rich_intensity if rich_intensity is not None else resolved_intensity)
+    resolved_pose_clip = resolve_pose_clip(pose_clip or gesture)
 
     duration = sf.info(wav_path).duration
     _is_speaking = True
@@ -428,8 +528,13 @@ def play(wav_path, emotion="neutral", intensity=None, gesture=None, text="", vfx
                 "emotion": resolved_emotion,
                 "intensity": resolved_intensity,
                 "gesture": resolved_gesture,
+                "vrma_clip": resolved_vrma_clip,
                 "vfx": resolved_vfx,
                 "text": text or "",
+                "rich_emotion": resolved_rich_emo,
+                "rich_intensity": resolved_rich_int,
+                "pose_clip": resolved_pose_clip,
+                "custom_pose": custom_pose,
             })
             if not _finished.wait(timeout=duration + 1.2):
                 pass
@@ -441,11 +546,25 @@ def play(wav_path, emotion="neutral", intensity=None, gesture=None, text="", vfx
         _is_speaking = False
 
 
-def play_streaming_sentences(sentences, cfg=None, emotion="neutral", intensity=None, gesture=None, vfx=None):
+def play_streaming_sentences(
+    sentences,
+    cfg=None,
+    emotion="neutral",
+    intensity=None,
+    gesture=None,
+    vfx=None,
+    rich_emotion=None,
+    rich_intensity=None,
+    pose_clip=None,
+    vrma_clip=None,
+):
     """Low-latency streaming: synthesizes and queues sentences as they arrive."""
-    global _is_speaking
+    global _is_speaking, _streaming_active
+    from riko.emotions_24 import clamp_rich_intensity, normalize_rich_emotion, resolve_extra_vrma, resolve_pose_clip
+    _streaming_active = True
     _is_speaking = True
     total_dur = 0.0
+    audio_end = 0.0
     try:
         _finished.clear()
         idx = 0
@@ -459,18 +578,30 @@ def play_streaming_sentences(sentences, cfg=None, emotion="neutral", intensity=N
                 s_int = item.get("intensity", intensity)
                 s_ges = item.get("gesture", gesture)
                 s_vfx = item.get("vfx", vfx)
+                s_rich_emo = item.get("rich_emotion", rich_emotion)
+                s_rich_int = item.get("rich_intensity", rich_intensity)
+                s_pose_clip = item.get("pose_clip", pose_clip)
+                s_vrma_clip = item.get("vrma_clip", vrma_clip)
             elif hasattr(item, "text"):
                 s_text = getattr(item, "text", "")
                 s_emo = getattr(item, "emotion", emotion)
                 s_int = getattr(item, "intensity", intensity)
                 s_ges = getattr(item, "gesture", gesture)
                 s_vfx = getattr(item, "vfx", vfx)
+                s_rich_emo = getattr(item, "rich_emotion", rich_emotion)
+                s_rich_int = getattr(item, "rich_intensity", rich_intensity)
+                s_pose_clip = getattr(item, "pose_clip", pose_clip)
+                s_vrma_clip = getattr(item, "vrma_clip", vrma_clip)
             else:
                 s_text = str(item)
                 s_emo = emotion
                 s_int = intensity
                 s_ges = gesture
                 s_vfx = vfx
+                s_rich_emo = rich_emotion
+                s_rich_int = rich_intensity
+                s_pose_clip = pose_clip
+                s_vrma_clip = vrma_clip
 
             if not s_text or not s_text.strip():
                 continue
@@ -481,8 +612,12 @@ def play_streaming_sentences(sentences, cfg=None, emotion="neutral", intensity=N
             )
             visual = tags.emotion_to_visual_state(norm_emo, resolved_intensity)
             resolved_emotion = visual["emotion"]
-            resolved_gesture = tags.normalize_gesture(s_ges) if idx == 0 else None
+            resolved_gesture = tags.normalize_gesture(s_ges) if (idx == 0 or s_ges) else None
+            resolved_vrma_clip = resolve_extra_vrma(s_vrma_clip or s_ges) if (idx == 0 or s_vrma_clip or s_ges) else None
             resolved_vfx = s_vfx if s_vfx is not None else visual["vfx"]
+            resolved_rich_emo = normalize_rich_emotion(s_rich_emo or s_emo, default="neutral")
+            resolved_rich_int = clamp_rich_intensity(s_rich_int if s_rich_int is not None else resolved_intensity)
+            resolved_pose_clip = resolve_pose_clip(s_pose_clip or s_ges) if (idx == 0 or s_pose_clip or s_ges) else None
 
             fname = f"stream_{int(time.time() * 1000) % 100000}_{idx}.wav"
             p = tts.speak(s_text, cfg, filename=fname)
@@ -493,13 +628,20 @@ def play_streaming_sentences(sentences, cfg=None, emotion="neutral", intensity=N
                 break
 
             if time.monotonic() - _page_last_seen < 5:
+                _finished.clear()
+                audio_end = max(audio_end, time.monotonic()) + dur
                 _push_clip({
                     "audio": f"audio/{fname}?v={time.time()}",
                     "emotion": resolved_emotion,
                     "intensity": resolved_intensity,
                     "gesture": resolved_gesture,
+                    "vrma_clip": resolved_vrma_clip,
                     "vfx": resolved_vfx,
                     "text": s_text,
+                    "rich_emotion": resolved_rich_emo,
+                    "rich_intensity": resolved_rich_int,
+                    "pose_clip": resolved_pose_clip,
+                    "custom_pose": item.get("custom_pose") if isinstance(item, dict) else getattr(item, "custom_pose", None),
                 })
             else:
                 data, sr = sf.read(p)
@@ -507,18 +649,34 @@ def play_streaming_sentences(sentences, cfg=None, emotion="neutral", intensity=N
                 sd.wait()
             idx += 1
 
+        _streaming_active = False
         # Wait until the web client finishes playing all queued sentences
         if time.monotonic() - _page_last_seen < 5 and total_dur > 0 and _is_speaking:
-            _finished.wait(timeout=total_dur + 5.0)
+            remaining = max(0.5, audio_end - time.monotonic() + 2.5)
+            _finished.wait(timeout=remaining)
     finally:
+        _streaming_active = False
         _is_speaking = False
 
 
-def play_sentences(sentences, emotion="neutral", cfg=None, intensity=None, gesture=None, vfx=None):
+def play_sentences(
+    sentences,
+    emotion="neutral",
+    cfg=None,
+    intensity=None,
+    gesture=None,
+    vfx=None,
+    rich_emotion=None,
+    rich_intensity=None,
+    pose_clip=None,
+    vrma_clip=None,
+    custom_pose=None,
+):
     """Low-latency streaming: synthesizes and queues sentences one after another."""
-    global _is_speaking
+    global _is_speaking, _streaming_active
     if not sentences:
         return
+    from riko.emotions_24 import clamp_rich_intensity, normalize_rich_emotion, resolve_extra_vrma, resolve_pose_clip
     norm_emo = tags.normalize_emotion(emotion)
     resolved_intensity = tags.clamp_intensity(
         intensity if intensity is not None else (1 if norm_emo == "neutral" else tags.DEFAULT_INTENSITY)
@@ -526,10 +684,16 @@ def play_sentences(sentences, emotion="neutral", cfg=None, intensity=None, gestu
     visual = tags.emotion_to_visual_state(norm_emo, resolved_intensity)
     resolved_emotion = visual["emotion"]
     resolved_gesture = tags.normalize_gesture(gesture)
+    resolved_vrma_clip = resolve_extra_vrma(vrma_clip or gesture)
     resolved_vfx = vfx if vfx is not None else visual["vfx"]
+    resolved_rich_emo = normalize_rich_emotion(rich_emotion or emotion, default="neutral")
+    resolved_rich_int = clamp_rich_intensity(rich_intensity if rich_intensity is not None else resolved_intensity)
+    resolved_pose_clip = resolve_pose_clip(pose_clip or gesture)
 
+    _streaming_active = True
     _is_speaking = True
     total_dur = 0.0
+    audio_end = 0.0
     try:
         from concurrent.futures import ThreadPoolExecutor
         _finished.clear()
@@ -551,13 +715,20 @@ def play_sentences(sentences, emotion="neutral", cfg=None, intensity=None, gestu
                     dur = sf.info(p).duration
                     total_dur += dur
                     if time.monotonic() - _page_last_seen < 5:
+                        _finished.clear()
+                        audio_end = max(audio_end, time.monotonic()) + dur
                         _push_clip({
                             "audio": f"audio/{p.name}?v={time.time()}",
                             "emotion": resolved_emotion,
                             "intensity": resolved_intensity,
                             "gesture": resolved_gesture if idx == 0 else None,
+                            "vrma_clip": resolved_vrma_clip if idx == 0 else None,
                             "vfx": resolved_vfx,
                             "text": s,
+                            "rich_emotion": resolved_rich_emo,
+                            "rich_intensity": resolved_rich_int,
+                            "pose_clip": resolved_pose_clip if idx == 0 else None,
+                            "custom_pose": custom_pose if idx == 0 else None,
                         })
                     else:
                         data, sr = sf.read(p)
@@ -566,8 +737,11 @@ def play_sentences(sentences, emotion="neutral", cfg=None, intensity=None, gestu
                 except Exception as e:
                     print(f"[viewer] streaming chunk note: {e}")
 
+        _streaming_active = False
         # Wait until the web client finishes playing all queued sentences
-        if time.monotonic() - _page_last_seen < 5 and total_dur > 0:
-            _finished.wait(timeout=total_dur + 2.5)
+        if time.monotonic() - _page_last_seen < 5 and total_dur > 0 and _is_speaking:
+            remaining = max(0.5, audio_end - time.monotonic() + 2.5)
+            _finished.wait(timeout=remaining)
     finally:
+        _streaming_active = False
         _is_speaking = False

@@ -27,5 +27,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
   },
   openExternal: (url) => {
     ipcRenderer.send('open-external', url);
+  },
+  quitApp: () => {
+    ipcRenderer.send('quit-app');
   }
 });

@@ -23,6 +23,7 @@ class TestR1R4Preservation(unittest.TestCase):
                 "control_system_media",
                 "save_diary_fact",
                 "look_through_camera",
+                "look_at_screen",
                 "check_calendar",
                 "check_emails",
                 "control_room_lighting",
@@ -76,10 +77,12 @@ class TestR1R4Preservation(unittest.TestCase):
             self.assertIn("15 seconds", msg)
             mock_save.assert_called_once()
 
-    def test_wake_word_and_frontend_r4_locomotion_preserved(self):
+    def test_wake_word_removed_and_frontend_r4_locomotion_preserved(self):
         main_src = (ROOT / "main.py").read_text(encoding="utf-8")
-        self.assertIn("require_wake_word", main_src)
-        self.assertIn("wake_names", main_src)
+        self.assertNotIn("require_wake_word", main_src)
+        self.assertNotIn("wake_names", main_src)
+        cfg_src = (ROOT / "character_config.yaml").read_text(encoding="utf-8")
+        self.assertNotIn("require_wake_word", cfg_src)
 
         html = (ROOT / "client" / "index.html").read_text(encoding="utf-8")
         self.assertIn("@pixiv/three-vrm-animation@3.4.1", html)

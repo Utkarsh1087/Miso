@@ -1,5 +1,6 @@
 <!doctype html>
 <html lang="en">
+
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -33,8 +34,12 @@
     }
   </script>
   <style>
-    * { box-sizing: border-box; }
-    html, body {
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
       margin: 0;
       padding: 0;
       height: 100%;
@@ -45,10 +50,12 @@
       background: transparent !important;
       background-color: transparent !important;
     }
+
     body:not(.is-transparent) {
       background: #f4f4f7 !important;
       background-color: #f4f4f7 !important;
     }
+
     #drag-header {
       position: fixed;
       top: 0;
@@ -63,9 +70,11 @@
       justify-content: center;
       padding-top: 8px;
     }
+
     #drag-header:active {
       cursor: grabbing;
     }
+
     .drag-handle-pill {
       font-size: 11px;
       font-weight: 500;
@@ -75,16 +84,20 @@
       border-radius: 14px;
       letter-spacing: 0.5px;
       pointer-events: none;
-      opacity: 0; /* Clean & invisible during idle so it never blocks your screen */
+      opacity: 0;
+      /* Clean & invisible during idle so it never blocks your screen */
       transition: opacity 0.25s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s;
       box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
       backdrop-filter: blur(8px);
       border: 1px solid rgba(255, 255, 255, 0.25);
     }
+
     #drag-header:hover .drag-handle-pill {
-      opacity: 1.0; /* Appears smoothly when hovering near the top to drag */
+      opacity: 1.0;
+      /* Appears smoothly when hovering near the top to drag */
       background: rgba(0, 0, 0, 0.85);
     }
+
     .floating-heart {
       position: fixed;
       pointer-events: none;
@@ -93,28 +106,37 @@
       z-index: 200;
       animation: floatUp 1.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
+
     @keyframes floatUp {
       0% {
         opacity: 1;
         transform: translate(-50%, -50%) scale(0.6);
       }
+
       50% {
         transform: translate(-50%, -60px) scale(1.3);
       }
+
       100% {
         opacity: 0;
         transform: translate(-50%, -110px) scale(1.0);
       }
     }
+
     canvas {
       -webkit-app-region: no-drag;
       cursor: pointer;
     }
-    #controls-bar, .btn, button, input {
+
+    #controls-bar,
+    .btn,
+    button,
+    input {
       -webkit-app-region: no-drag;
       position: relative;
       z-index: 60;
     }
+
     #start {
       position: fixed;
       inset: 0;
@@ -130,22 +152,29 @@
       backdrop-filter: blur(8px);
       transition: opacity 0.3s;
     }
-    #start span { font-size: 13px; color: #555; margin-top: 6px; }
+
+    #start span {
+      font-size: 13px;
+      color: #555;
+      margin-top: 6px;
+    }
+
     #status {
       position: fixed;
       top: 12px;
       left: 12px;
       font-size: 12px;
       color: #333;
-      background: rgba(255,255,255,0.85);
+      background: rgba(255, 255, 255, 0.85);
       padding: 5px 12px;
       border-radius: 20px;
       pointer-events: none;
       backdrop-filter: blur(8px);
-      box-shadow: 0 2px 10px rgba(0,0,0,0.06);
-      border: 1px solid rgba(0,0,0,0.08);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.06);
+      border: 1px solid rgba(0, 0, 0, 0.08);
       z-index: 50;
     }
+
     #controls-bar {
       position: fixed;
       top: 12px;
@@ -154,9 +183,10 @@
       gap: 8px;
       z-index: 50;
     }
+
     .btn {
-      background: rgba(255,255,255,0.85);
-      border: 1px solid rgba(0,0,0,0.1);
+      background: rgba(255, 255, 255, 0.85);
+      border: 1px solid rgba(0, 0, 0, 0.1);
       border-radius: 20px;
       padding: 5px 11px;
       font-size: 11px;
@@ -164,9 +194,13 @@
       color: #333;
       backdrop-filter: blur(8px);
       transition: all 0.2s;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.05);
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
     }
-    .btn:hover { background: #fff; transform: translateY(-1px); }
+
+    .btn:hover {
+      background: #fff;
+      transform: translateY(-1px);
+    }
 
     /* Glassmorphic Interactive Drawers (Memories & Silent Chat) */
     .interactive-drawer {
@@ -190,21 +224,34 @@
       -webkit-app-region: no-drag;
       animation: drawerFadeIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
     }
+
     @keyframes drawerFadeIn {
-      from { opacity: 0; transform: translateY(-8px) scale(0.98); }
-      to { opacity: 1; transform: translateY(0) scale(1); }
+      from {
+        opacity: 0;
+        transform: translateY(-8px) scale(0.98);
+      }
+
+      to {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
     }
+
     .drawer-header {
       padding: 10px 14px;
       background: rgba(240, 243, 248, 0.85);
-      border-bottom: 1px solid rgba(0,0,0,0.06);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.06);
       display: flex;
       justify-content: space-between;
       align-items: center;
       font-weight: 600;
       font-size: 13px;
     }
-    .drawer-title { color: #333; }
+
+    .drawer-title {
+      color: #333;
+    }
+
     .drawer-close {
       background: transparent;
       border: none;
@@ -214,36 +261,46 @@
       line-height: 1;
       padding: 0 4px;
     }
-    .drawer-close:hover { color: #111; }
+
+    .drawer-close:hover {
+      color: #111;
+    }
+
     .drawer-search-bar {
       padding: 8px 12px;
       display: flex;
       gap: 6px;
-      border-bottom: 1px solid rgba(0,0,0,0.05);
-      background: rgba(255,255,255,0.6);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+      background: rgba(255, 255, 255, 0.6);
     }
-    .drawer-search-bar input, .drawer-footer input {
+
+    .drawer-search-bar input,
+    .drawer-footer input {
       flex: 1;
       padding: 6px 10px;
-      border: 1px solid rgba(0,0,0,0.12);
+      border: 1px solid rgba(0, 0, 0, 0.12);
       border-radius: 8px;
       font-size: 12px;
-      background: rgba(255,255,255,0.95);
+      background: rgba(255, 255, 255, 0.95);
       outline: none;
     }
-    .drawer-search-bar input:focus, .drawer-footer input:focus {
+
+    .drawer-search-bar input:focus,
+    .drawer-footer input:focus {
       border-color: #6366f1;
-      box-shadow: 0 0 0 2px rgba(99,102,241,0.2);
+      box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.2);
     }
+
     .drawer-stats {
       padding: 4px 12px;
       font-size: 11px;
       color: #666;
       display: flex;
       gap: 12px;
-      background: rgba(245,247,250,0.6);
-      border-bottom: 1px solid rgba(0,0,0,0.04);
+      background: rgba(245, 247, 250, 0.6);
+      border-bottom: 1px solid rgba(0, 0, 0, 0.04);
     }
+
     .drawer-body {
       padding: 10px 12px;
       flex: 1;
@@ -253,14 +310,16 @@
       flex-direction: column;
       gap: 8px;
     }
+
     .episode-card {
       background: rgba(255, 255, 255, 0.9);
-      border: 1px solid rgba(0,0,0,0.07);
+      border: 1px solid rgba(0, 0, 0, 0.07);
       border-radius: 10px;
       padding: 8px 10px;
       font-size: 12px;
-      box-shadow: 0 1px 4px rgba(0,0,0,0.03);
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.03);
     }
+
     .episode-header {
       display: flex;
       justify-content: space-between;
@@ -268,6 +327,7 @@
       color: #888;
       margin-bottom: 4px;
     }
+
     .episode-tag-badge {
       background: #e0e7ff;
       color: #4338ca;
@@ -277,10 +337,12 @@
       font-weight: 500;
       margin-right: 4px;
     }
+
     .episode-actions {
       display: flex;
       gap: 6px;
     }
+
     .episode-btn {
       background: transparent;
       border: none;
@@ -289,14 +351,20 @@
       opacity: 0.6;
       padding: 1px 4px;
     }
-    .episode-btn:hover { opacity: 1; color: #dc2626; }
+
+    .episode-btn:hover {
+      opacity: 1;
+      color: #dc2626;
+    }
+
     .drawer-footer {
       padding: 8px 12px;
-      border-top: 1px solid rgba(0,0,0,0.06);
+      border-top: 1px solid rgba(0, 0, 0, 0.06);
       background: rgba(248, 250, 252, 0.85);
       display: flex;
       gap: 6px;
     }
+
     .chat-bubble {
       padding: 8px 12px;
       border-radius: 12px;
@@ -306,19 +374,22 @@
       word-break: break-word;
       white-space: pre-wrap;
     }
+
     .chat-bubble.user {
       align-self: flex-end;
       background: #4f46e5;
       color: #fff;
       border-bottom-right-radius: 2px;
     }
+
     .chat-bubble.miso {
       align-self: flex-start;
       background: #f1f5f9;
       color: #1e293b;
       border-bottom-left-radius: 2px;
-      border: 1px solid rgba(0,0,0,0.05);
+      border: 1px solid rgba(0, 0, 0, 0.05);
     }
+
     .chat-meta {
       font-size: 10px;
       color: #888;
@@ -339,6 +410,7 @@
     }
   </script>
 </head>
+
 <body>
   <div id="drag-header" class="pywebview-drag-region" title="Drag anywhere here to move Miso">
     <div class="drag-handle-pill">✥ Drag Window</div>
@@ -356,8 +428,10 @@
     <button class="btn" id="btn-wardrobe" title="Switch Outfit / Avatar (or press 'W')">👗 Wardrobe</button>
     <button class="btn" id="btn-theme" title="Switch Theme (or press 'T')">🎨 Stage</button>
     <button class="btn" id="btn-hologram" title="Pepper's Ghost Hologram Mode (or press 'H')">🔮 Hologram</button>
-    <button class="btn" id="btn-flow" title="Open Control Plane (/flow)" onclick="window.open('/flow','_blank')">🧭 Flow</button>
-    <span class="btn" id="helper-agent-badge" style="display:none; background:#4f46e5; color:#fff;">🤖 Helper working...</span>
+    <button class="btn" id="btn-flow" title="Open Control Plane (/flow)" onclick="window.open('/flow','_blank')">🧭
+      Flow</button>
+    <span class="btn" id="helper-agent-badge" style="display:none; background:#4f46e5; color:#fff;">🤖 Helper
+      working...</span>
     <button class="btn" id="btn-reset" title="Recenter Camera (or press 'R')">🎯 Recenter</button>
   </div>
 
@@ -366,12 +440,14 @@
     <div class="drawer-header">
       <span class="drawer-title">💬 Chat with Miso</span>
       <div style="display:flex; align-items:center; gap:8px;">
-        <label style="font-size:11px; cursor:pointer; color:#555;"><input type="checkbox" id="mute-voice-toggle"> Subtitles only</label>
+        <label style="font-size:11px; cursor:pointer; color:#555;"><input type="checkbox" id="mute-voice-toggle">
+          Subtitles only</label>
         <button class="drawer-close" id="close-chat">&times;</button>
       </div>
     </div>
     <div id="chat-messages" class="drawer-body">
-      <div class="chat-bubble miso">H-Hey! What do you want to talk about? Not like I was waiting for you or anything!</div>
+      <div class="chat-bubble miso">H-Hey! What do you want to talk about? Not like I was waiting for you or anything!
+      </div>
     </div>
     <div class="drawer-footer">
       <input type="text" id="chat-input" placeholder="Type a message (press Enter)..." autocomplete="off">
@@ -419,6 +495,9 @@
       selectActionPlaybackMode,
     } from './js/visualState.js';
     import { AnimeVfxController } from './js/animeVfx.js';
+    import { QuarksVfxController } from './js/quarksVfx.js';
+    import { PoseClipPlayer } from './js/poseClipPlayer.js';
+    import { computeRichBlendshapes, EMOTION_REACTION_CLIP } from './js/richEmotions.js';
     // Anime VFX mapping catalog: anger (anger_vein), blush (blush_lines), sparkle (sparkles), sweat (sweatdrop)
 
     const statusEl = document.getElementById('status');
@@ -462,12 +541,13 @@
     let currentIntensity = 1;
     const blendshapePresets = ['neutral', 'happy', 'angry', 'sad', 'surprised', 'relaxed'];
 
+    let timeData = null;
     function initAudio() {
       if (!audioCtx) {
         audioCtx = new (window.AudioContext || window.webkitAudioContext)();
         analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 256;
-        analyser.smoothingTimeConstant = 0.3;
+        analyser.fftSize = 512;
+        analyser.smoothingTimeConstant = 0.08;
         const source = audioCtx.createMediaElementSource(voice);
         if (audioCtx.createStereoPanner) {
           pannerNode = audioCtx.createStereoPanner();
@@ -479,6 +559,7 @@
           analyser.connect(audioCtx.destination);
         }
         freqData = new Uint8Array(analyser.frequencyBinCount);
+        timeData = new Uint8Array(analyser.fftSize);
       }
       if (audioCtx.state === 'suspended') {
         audioCtx.resume();
@@ -515,55 +596,81 @@
       window.addEventListener('click', activate, { once: false });
     }
 
-    // Advanced Viseme Formant + Text-Guided Lip-Sync (0ms latency)
+    // Real-Time RMS + Exact Formant-Winner Lip-Sync (0ms lag, crisp syllable closure)
     function analyzePhonemes() {
-      if (!analyser || !freqData) return { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0, level: 0 };
-      analyser.getByteFrequencyData(freqData);
-
-      // Low frequency (200 - 600 Hz): Vowels 'oh' / 'ou'
-      let low = 0;
-      for (let i = 2; i <= 6; i++) low += freqData[i];
-      low = (low / 5) / 255;
-
-      // Mid frequency (700 - 1600 Hz): Vowel 'aa'
-      let mid = 0;
-      for (let i = 7; i <= 16; i++) mid += freqData[i];
-      mid = (mid / 10) / 255;
-
-      // High frequency (1700 - 3800 Hz): Vowels 'ee' / 'ih'
-      let high = 0;
-      for (let i = 17; i <= 36; i++) high += freqData[i];
-      high = (high / 20) / 255;
-
-      const totalLevel = Math.max(0, (low * 0.35 + mid * 0.45 + high * 0.2));
-
-      let aa = Math.min(1.0, mid * 1.8);
-      let oh = Math.min(1.0, low * 1.5);
-      let ou = Math.min(1.0, (low * 0.7 + mid * 0.3));
-      let ih = Math.min(1.0, high * 1.4);
-      let ee = Math.min(1.0, (mid * 0.4 + high * 0.9));
-
-      // Text-guided vowel shaping when audio duration is known
-      if (totalLevel > 0.05 && activeSpeechText && voice.duration > 0) {
-        const idx = Math.min(
-          activeSpeechText.length - 1,
-          Math.max(0, Math.floor((voice.currentTime / voice.duration) * activeSpeechText.length))
-        );
-        const seg = activeSpeechText.slice(Math.max(0, idx - 2), idx + 3).toLowerCase();
-        const boost = Math.min(0.45, totalLevel * 1.1);
-        if (seg.includes('a')) aa = Math.min(1.0, aa + boost);
-        if (seg.includes('o')) oh = Math.min(1.0, oh + boost);
-        if (seg.includes('u') || seg.includes('w')) ou = Math.min(1.0, ou + boost);
-        if (seg.includes('i')) ih = Math.min(1.0, ih + boost);
-        if (seg.includes('e')) ee = Math.min(1.0, ee + boost);
+      if (!analyser || !freqData || !timeData || voice.paused || voice.ended) {
+        return { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0, level: 0 };
+      }
+      analyser.getByteTimeDomainData(timeData);
+      let sumSq = 0;
+      for (let i = 0; i < timeData.length; i++) {
+        const s = (timeData[i] - 128) / 128;
+        sumSq += s * s;
+      }
+      const rms = Math.sqrt(sumSq / timeData.length);
+      // Noise-floor gate: closes mouth cleanly during pauses & stop consonants
+      const env = Math.max(0, Math.min(1.0, (rms - 0.014) * 5.8));
+      if (env <= 0.01) {
+        return { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0, level: 0 };
       }
 
-      return { aa, oh, ou, ih, ee, level: totalLevel };
+      analyser.getByteFrequencyData(freqData);
+      const sr = (audioCtx && audioCtx.sampleRate) ? audioCtx.sampleRate : 48000;
+      const hzPerBin = sr / analyser.fftSize;
+      const bandAvg = (hzLo, hzHi) => {
+        const b0 = Math.max(1, Math.floor(hzLo / hzPerBin));
+        const b1 = Math.min(freqData.length - 1, Math.ceil(hzHi / hzPerBin));
+        let sum = 0;
+        for (let i = b0; i <= b1; i++) sum += freqData[i];
+        return sum / Math.max(1, b1 - b0 + 1) / 255;
+      };
+
+      const low = bandAvg(220, 680);    // Rounded vowels: oh / ou
+      const mid = bandAvg(700, 1750);   // Open vowel: aa
+      const high = bandAvg(1800, 3800); // Front vowels: ee / ih
+
+      // Score each viseme and keep only the dominant shape (+ slight secondary) so shapes don't mush together
+      const scores = {
+        aa: mid * 1.35 + low * 0.20,
+        oh: low * 1.20,
+        ou: low * 0.85 + high * 0.15,
+        ih: high * 1.15,
+        ee: high * 0.75 + mid * 0.45,
+      };
+
+      // Text-guided hint (adjusted for 0.35s trailing silence pad)
+      const spokenDur = Math.max(0.2, (voice.duration || 0) - 0.35);
+      if (activeSpeechText && voice.duration > 0.4 && voice.currentTime < spokenDur) {
+        const idx = Math.min(
+          activeSpeechText.length - 1,
+          Math.max(0, Math.floor((voice.currentTime / spokenDur) * activeSpeechText.length))
+        );
+        const seg = activeSpeechText.slice(Math.max(0, idx - 1), idx + 2).toLowerCase();
+        if (seg.includes('a')) scores.aa += 0.25;
+        if (seg.includes('o')) scores.oh += 0.25;
+        if (seg.includes('u') || seg.includes('w')) scores.ou += 0.22;
+        if (seg.includes('i')) scores.ih += 0.22;
+        if (seg.includes('e')) scores.ee += 0.22;
+      }
+
+      let winner = 'aa';
+      let best = -1;
+      for (const k of ['aa', 'oh', 'ou', 'ih', 'ee']) {
+        if (scores[k] > best) { best = scores[k]; winner = k; }
+      }
+
+      const openAmp = Math.min(0.85, Math.pow(env, 0.75) * 0.90);
+      const out = { aa: 0, oh: 0, ou: 0, ih: 0, ee: 0, level: env };
+      out[winner] = openAmp;
+      // Subtle mouth-corner blend on non-open vowels
+      if (winner === 'oh' || winner === 'ou') out.aa = openAmp * 0.18;
+      return out;
     }
 
     // ── Voice Fetch, WebSocket Push, Playback Queue & Barge-In ──
     const speechQueue = [];
     let isPlayingSpeech = false;
+    let lastSessionId = null;
     let emotionResetTimer = null;
     let activeSpeechText = '';
     let misoWs = null;
@@ -590,7 +697,7 @@
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ my_partial: myPartial })
-        }).catch(() => {});
+        }).catch(() => { });
       }
     }
 
@@ -603,13 +710,16 @@
         emotionResetTimer = setTimeout(() => {
           currentEmotion = 'neutral';
           currentIntensity = 1;
+          currentRichEmotion = 'neutral';
+          currentRichIntensity = 1;
           vfxController?.clear();
+          quarksVfx?.clear();
         }, 1800);
         statusEl.textContent = '● Listening for Miso...';
         if (wsConnected && misoWs && misoWs.readyState === WebSocket.OPEN) {
           misoWs.send(JSON.stringify({ type: 'done' }));
         } else {
-          fetch('/done', { method: 'POST' }).catch(() => {});
+          fetch('/done', { method: 'POST' }).catch(() => { });
         }
         return;
       }
@@ -621,13 +731,34 @@
       initAudio();
       currentEmotion = normalizeEmotion(nextChunk.emotion || 'neutral');
       currentIntensity = nextChunk.intensity ?? (currentEmotion === 'neutral' ? 1 : 2);
+      currentRichEmotion = nextChunk.richEmotion || currentEmotion;
+      currentRichIntensity = nextChunk.richIntensity ?? currentIntensity;
       if (nextChunk.gesture) {
+        locomotionState = 'idle';
+        poseClipPlayer?.stop();
         playVrmaGesture(nextChunk.gesture);
+      } else if (nextChunk.vrmaClip) {
+        locomotionState = 'idle';
+        poseClipPlayer?.stop();
+        playVrmaGesture(nextChunk.vrmaClip, { allowDirect: true });
+      } else if (nextChunk.poseClip) {
+        locomotionState = 'idle';
+        returnToIdleVrma(0);
+        poseClipPlayer?.play(nextChunk.poseClip);
+      } else if (nextChunk.customPose) {
+        locomotionState = 'idle';
+        returnToIdleVrma(0);
+        poseClipPlayer?.playCustom(nextChunk.customPose);
+      } else if (currentRichIntensity >= 3 && EMOTION_REACTION_CLIP[currentRichEmotion]) {
+        locomotionState = 'idle';
+        returnToIdleVrma(0);
+        poseClipPlayer?.play(EMOTION_REACTION_CLIP[currentRichEmotion]);
       }
       if (nextChunk.sfx) {
         playSpatialSfx(nextChunk.sfx);
       }
       vfxController?.setEmotion(currentEmotion, currentIntensity, nextChunk.vfx);
+      quarksVfx?.triggerEmotion(currentRichEmotion, currentRichIntensity);
       voice.src = nextChunk.audio;
       statusEl.textContent = `🔊 Miso speaking... [${currentEmotion}:${currentIntensity}]`;
       voice.play().catch(err => {
@@ -657,7 +788,11 @@
         activeSpeechText = '';
         currentEmotion = 'neutral';
         currentIntensity = 1;
+        currentRichEmotion = 'neutral';
+        currentRichIntensity = 1;
         vfxController?.clear();
+        quarksVfx?.clear();
+        poseClipPlayer?.stop();
         returnToIdleVrma();
         statusEl.textContent = '● Listening for Miso...';
         return;
@@ -684,6 +819,46 @@
         return;
       }
 
+      // 2b. Silent motion/emotion/VFX preview (from /motions UI or test_all_motions.py)
+      if (data.command === 'preview') {
+        if (emotionResetTimer) clearTimeout(emotionResetTimer);
+        if (data.action) {
+          triggerLocomotionAction(data.action);
+        }
+        currentEmotion = normalizeEmotion(data.emotion || 'neutral');
+        currentIntensity = data.intensity ?? (currentEmotion === 'neutral' ? 1 : 2);
+        currentRichEmotion = data.rich_emotion || currentEmotion;
+        currentRichIntensity = data.rich_intensity ?? currentIntensity;
+        if (data.gesture) {
+          locomotionState = 'idle';
+          poseClipPlayer?.stop();
+          playVrmaGesture(data.gesture);
+        } else if (data.vrma_clip) {
+          locomotionState = 'idle';
+          poseClipPlayer?.stop();
+          playVrmaGesture(data.vrma_clip, { allowDirect: true });
+        } else if (data.pose_clip) {
+          locomotionState = 'idle';
+          returnToIdleVrma(0);
+          poseClipPlayer?.play(data.pose_clip);
+        } else if (data.custom_pose) {
+          locomotionState = 'idle';
+          returnToIdleVrma(0);
+          poseClipPlayer?.playCustom(data.custom_pose);
+        }
+        vfxController?.setEmotion(currentEmotion, currentIntensity, data.vfx);
+        quarksVfx?.triggerEmotion(currentRichEmotion, currentRichIntensity, 2.8);
+        emotionResetTimer = setTimeout(() => {
+          currentEmotion = 'neutral';
+          currentIntensity = 1;
+          currentRichEmotion = 'neutral';
+          currentRichIntensity = 1;
+          vfxController?.clear();
+          quarksVfx?.clear();
+        }, 3200);
+        return;
+      }
+
       // 3. Wardrobe avatar swap
       if (data.command === 'switch_avatar') {
         loadAvatar(`/avatar_model/${data.avatar}`);
@@ -702,6 +877,16 @@
       }
 
       // 4. Queue speech chunk (preserves all sentences in sequence without cutoff)
+      if (data.session_id) {
+        if (lastSessionId && data.session_id !== lastSessionId) {
+          speechQueue.length = 0;
+          voice.pause();
+          voice.currentTime = 0;
+          isPlayingSpeech = false;
+          activeSpeechText = '';
+        }
+        lastSessionId = data.session_id;
+      }
       if (data.audio) {
         speechQueue.push({
           audio: data.audio,
@@ -711,6 +896,11 @@
           vfx: data.vfx ?? undefined,
           sfx: data.sfx ?? null,
           text: data.text || '',
+          richEmotion: data.rich_emotion || null,
+          richIntensity: data.rich_intensity ?? null,
+          poseClip: data.pose_clip || null,
+          vrmaClip: data.vrma_clip || null,
+          customPose: data.custom_pose || null,
         });
         if (!isPlayingSpeech) {
           playNextSpeechChunk();
@@ -728,7 +918,7 @@
         misoWs.onmessage = (evt) => {
           try {
             handleIncomingPayload(JSON.parse(evt.data));
-          } catch {}
+          } catch { }
         };
       } catch {
         wsConnected = false;
@@ -741,7 +931,7 @@
       if (!badge) return;
       fetch('/api/tools_status').then(r => r.json()).then(d => {
         badge.style.display = (d && d.any_running) ? 'inline-block' : 'none';
-      }).catch(() => {});
+      }).catch(() => { });
     }, 2500);
 
     async function checkForVoice() {
@@ -873,9 +1063,11 @@
 
       // Pixel-perfect hit-test: if cursor touches Riko's 3D body or UI/drag controls, enable mouse clicks.
       // If cursor is in empty transparent space, let all clicks pass through to VS Code / background apps.
-      let hitInteractive = false;
+      let hitInteractive = isDraggingAvatar;
       const targetEl = e.target;
-      if (targetEl && targetEl.closest && (targetEl.closest('#controls-bar') || targetEl.closest('.btn') || targetEl.closest('.interactive-drawer'))) {
+      if (hitInteractive) {
+        hitInteractive = true;
+      } else if (targetEl && targetEl.closest && (targetEl.closest('#controls-bar') || targetEl.closest('.btn') || targetEl.closest('.interactive-drawer'))) {
         hitInteractive = true;
       } else if (currentVrm && camera) {
         mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
@@ -895,7 +1087,7 @@
     });
 
     window.addEventListener('mouseleave', () => {
-      updateMouseIgnore(true);
+      if (!isDraggingAvatar) updateMouseIgnore(true);
     });
 
     function spawnHeart(x, y, emoji = '💖') {
@@ -908,11 +1100,33 @@
       setTimeout(() => el.remove(), 1200);
     }
 
-    // ── Interactive Dragging along Taskbar & Multi-Monitor Hopping ──
+    // ── Interactive Body-Part Dragging, Fling Physics, Taskbar & Window Perching ──
     let isDraggingAvatar = false;
     let dragStartX = 0;
     let dragStartY = 0;
     let hasMovedDuringDrag = false;
+    let grabPart = 'body';
+    let sentGrabEvent = false;
+    let lastDragTime = 0;
+    let lastDragWorldX = 0;
+    let lastDragWorldY = 0;
+    let flingVx = 0;
+    let flingVy = 0;
+    let isFlinging = false;
+    let grabOffsetX = 0;
+    let grabOffsetY = 0;
+    let dragTargetX = 0;
+    let dragTargetY = 0;
+    let dragInertiaX = 0;
+    let perchTargetNdcY = null;
+
+    function reportPetEvent(event, part, speed = 0) {
+      fetch('/api/pet_event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ event, part, speed }),
+      }).catch(() => {});
+    }
 
     window.addEventListener('pointerdown', (e) => {
       if (!currentVrm || e.button !== 0) return;
@@ -924,10 +1138,31 @@
 
       const intersects = raycaster.intersectObjects(currentVrm.scene.children, true);
       if (intersects.length > 0) {
+        const hit = intersects[0].point;
+        const relY = hit.y - currentVrm.scene.position.y;
+        const relX = Math.abs(hit.x - currentVrm.scene.position.x);
+        if (relY >= defaultHeadY - 0.22) grabPart = 'head';
+        else if (relX > 0.22) grabPart = 'arm';
+        else if (relY >= defaultHeadY * 0.45) grabPart = 'waist';
+        else grabPart = 'legs';
+
         isDraggingAvatar = true;
+        isFlinging = false;
+        flingVx = 0;
+        flingVy = 0;
+        grabOffsetX = hit.x - currentVrm.scene.position.x;
+        grabOffsetY = hit.y - currentVrm.scene.position.y;
+        dragTargetX = currentVrm.scene.position.x;
+        dragTargetY = currentVrm.scene.position.y;
+        dragInertiaX = 0;
+        updateMouseIgnore(false);
+        sentGrabEvent = false;
         hasMovedDuringDrag = false;
         dragStartX = e.clientX;
         dragStartY = e.clientY;
+        lastDragTime = performance.now();
+        lastDragWorldX = currentVrm.scene.position.x;
+        lastDragWorldY = currentVrm.scene.position.y;
       }
     });
 
@@ -937,14 +1172,37 @@
       const dist = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
       if (dist > 5) {
         hasMovedDuringDrag = true;
+        perchTargetNdcY = null;
+        locomotionState = 'idle';
+        poseClipPlayer?.stop();
+        if (!sentGrabEvent) {
+          sentGrabEvent = true;
+          reportPetEvent('grabbed', grabPart);
+        }
       }
 
       if (hasMovedDuringDrag) {
         const mouseWorldX = ((e.clientX / window.innerWidth) - 0.5) * (screenHalfWidth * 2);
         const maxWalkX = screenHalfWidth - 0.45;
         const minWalkX = -screenHalfWidth + 0.45;
-        const clampedX = Math.max(minWalkX, Math.min(maxWalkX, mouseWorldX));
-        currentVrm.scene.position.x = clampedX;
+        const clampedX = Math.max(minWalkX, Math.min(maxWalkX, mouseWorldX - grabOffsetX));
+
+        const ndcY = -(e.clientY / window.innerHeight) * 2 + 1;
+        const cursorWorldY = ((ndcY + 1.0) * 0.5) * visibleHeight + groundLevelY;
+        const targetWorldY = Math.max(groundLevelY, Math.min(groundLevelY + visibleHeight * 0.85, cursorWorldY - grabOffsetY));
+
+        const nowMs = performance.now();
+        const dtDrag = Math.max(0.008, (nowMs - lastDragTime) / 1000);
+        const rawVx = Math.max(-7.0, Math.min(7.0, (clampedX - lastDragWorldX) / dtDrag));
+        const rawVy = Math.max(-7.0, Math.min(7.0, (targetWorldY - lastDragWorldY) / dtDrag));
+        flingVx = flingVx * 0.55 + rawVx * 0.45;
+        flingVy = flingVy * 0.55 + rawVy * 0.45;
+        lastDragTime = nowMs;
+        lastDragWorldX = clampedX;
+        lastDragWorldY = targetWorldY;
+
+        dragTargetX = clampedX;
+        dragTargetY = targetWorldY;
         targetIdleX = clampedX;
 
         // Multi-Monitor Boundary Hopping: if dragged to the extreme screen edge, jump to next screen!
@@ -963,6 +1221,17 @@
     window.addEventListener('pointerup', (e) => {
       if (!isDraggingAvatar) return;
       isDraggingAvatar = false;
+
+      if (hasMovedDuringDrag && currentVrm) {
+        const speed = Math.hypot(flingVx, flingVy);
+        if (speed > 1.8 || currentVrm.scene.position.y > groundLevelY + 0.08) {
+          isFlinging = true;
+          if (speed > 2.4) {
+            reportPetEvent('flung', grabPart, speed);
+          }
+        }
+        return;
+      }
 
       // Clicked without dragging -> trigger headpat or poke!
       if (!hasMovedDuringDrag && currentVrm) {
@@ -1099,7 +1368,7 @@
           if (data && data.status && data.status.toLowerCase().includes('off')) {
             if (typeof keyLight !== 'undefined' && keyLight) keyLight.intensity = 2.0;
           }
-        }).catch(() => {});
+        }).catch(() => { });
       } else {
         scene.background = preHoloBackground || new THREE.Color(themes[themeIndex].color);
         document.body.style.background = preHoloBodyBg || ('#' + themes[themeIndex].color.toString(16).padStart(6, '0'));
@@ -1121,10 +1390,10 @@
           try {
             const sfxSource = audioCtx.createMediaElementSource(sfxAudio);
             sfxSource.connect(pannerNode);
-          } catch {}
+          } catch { }
         }
         updateSpatialAudio();
-        sfxAudio.play().catch(() => {});
+        sfxAudio.play().catch(() => { });
       } catch (err) {
         console.warn('SFX playback error:', err);
       }
@@ -1203,6 +1472,11 @@
         }
         if (data.gesture) {
           playVrmaGesture(data.gesture);
+        } else if (data.vrma_clip) {
+          playVrmaGesture(data.vrma_clip, { allowDirect: true });
+        } else if (data.pose_clip) {
+          returnToIdleVrma(0.12);
+          poseClipPlayer?.play(data.pose_clip);
         }
         if (data.sfx) {
           playSpatialSfx(data.sfx);
@@ -1376,7 +1650,7 @@
         if (gaze.is_staring && stareCooldownTimer <= 0) {
           triggerStareReaction();
         }
-      } catch {}
+      } catch { }
     }, 2000);
 
     // ── Load VRM Avatar Loader & VRMA Animation Mixer ──
@@ -1389,6 +1663,10 @@
     let currentBaseAction = null;
     let activeGestureAction = null;
     let vfxController = null;
+    let quarksVfx = null;
+    let poseClipPlayer = null;
+    let currentRichEmotion = 'neutral';
+    let currentRichIntensity = 1;
     const vrmaClipCache = new Map();
 
     async function loadVrmaClip(name, vrm) {
@@ -1409,23 +1687,29 @@
       }
     }
 
-    function returnToIdleVrma(fadeSec = 0.35) {
-      if (!mixer || !currentBaseAction) return;
+    function returnToIdleVrma(fadeSec = 0.45) {
+      if (!mixer) return;
       if (activeGestureAction) {
-        currentBaseAction.enabled = true;
-        currentBaseAction.setEffectiveWeight(1.0);
-        currentBaseAction.play();
-        activeGestureAction.crossFadeTo(currentBaseAction, fadeSec, false);
         const oldAction = activeGestureAction;
         activeGestureAction = null;
-        setTimeout(() => {
-          if (oldAction !== activeGestureAction) oldAction.stop();
-        }, Math.round(fadeSec * 1000) + 50);
+        if (fadeSec <= 0.05) {
+          oldAction.stop();
+        } else {
+          oldAction.fadeOut(fadeSec);
+          setTimeout(() => {
+            if (oldAction !== activeGestureAction) oldAction.stop();
+          }, Math.round(fadeSec * 1000) + 50);
+        }
+      }
+      if (currentBaseAction) {
+        currentBaseAction.setEffectiveWeight(0.0);
       }
     }
 
-    async function playVrmaGesture(gestureName) {
-      const norm = normalizeGesture(gestureName);
+    async function playVrmaGesture(gestureName, { allowDirect = false } = {}) {
+      const norm = allowDirect
+        ? String(gestureName || '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '')
+        : normalizeGesture(gestureName);
       if (!norm || !mixer || !vrmaReady || !currentVrm) return;
       const targetVrm = currentVrm;
       const clip = await loadVrmaClip(norm, targetVrm);
@@ -1440,10 +1724,11 @@
       action.setEffectiveWeight(1.0);
       action.play();
 
-      const fade = 0.25;
-      const fromAction = activeGestureAction || currentBaseAction;
-      if (fromAction && fromAction !== action) {
-        fromAction.crossFadeTo(action, fade, false);
+      const fade = 0.38;
+      if (activeGestureAction && activeGestureAction !== action) {
+        activeGestureAction.crossFadeTo(action, fade, false);
+      } else {
+        action.fadeIn(fade);
       }
       activeGestureAction = action;
     }
@@ -1461,8 +1746,14 @@
         vfxController.dispose();
         vfxController = null;
       }
+      if (quarksVfx) {
+        quarksVfx.clear();
+        quarksVfx = null;
+      }
 
       vfxController = new AnimeVfxController(vrm, camera, 'vfx');
+      quarksVfx = new QuarksVfxController(scene, vrm);
+      poseClipPlayer = new PoseClipPlayer(vrm);
       mixer = new THREE.AnimationMixer(vrm.scene);
       mixer.addEventListener('finished', (event) => {
         if (event.action && event.action === activeGestureAction) {
@@ -1476,6 +1767,18 @@
         currentBaseAction.setLoop(THREE.LoopRepeat, Infinity);
         currentBaseAction.setEffectiveWeight(0.0); // Procedural engine owns natural resting pose & breathing
         vrmaReady = true;
+
+        // Background-preload VRMA clips one by one so switching gestures has zero first-play hitch
+        const preloadList = [
+          'shrug', 'cross_arms', 'facepalm', 'head_tilt', 'point', 'wave',
+          'nod', 'shake_head', 'smug', 'sigh', 'think',
+          'show_full_body', 'greeting', 'peace_sign', 'shoot', 'spin', 'model_pose', 'squat',
+        ];
+        preloadList.forEach((name, idx) => {
+          setTimeout(() => {
+            if (currentVrm === vrm) loadVrmaClip(name, vrm).catch(() => {});
+          }, 1200 + idx * 180);
+        });
       }
     }
 
@@ -1614,6 +1917,8 @@
 
     const clock = new THREE.Clock();
     const emotionWeights = { neutral: 1, happy: 0, angry: 0, sad: 0, surprised: 0, relaxed: 0 };
+    const smoothMouth = { aa: 0, oh: 0, ih: 0, ee: 0, ou: 0 };
+    let smoothSpeechLevel = 0;
 
     // ── Procedural Locomotion & Expressive Movement Engine ──
     let locomotionState = 'idle'; // 'idle', 'walk', 'sit', 'dance', 'stretch', 'spin'
@@ -1626,10 +1931,42 @@
 
     function triggerLocomotionAction(action) {
       const act = (action || 'idle').toLowerCase().trim();
+      if (act !== 'perch_window' && act !== 'perch_taskbar' && act !== 'sit') {
+        perchTargetNdcY = null;
+      }
       if (act === 'walk' || act === 'pace') {
         locomotionState = 'walk';
         statusEl.textContent = '🚶 Pacing across senpai\'s desktop...';
+      } else if (act === 'perch_window') {
+        fetch('/api/active_window').then(r => r.json()).then(info => {
+          const fg = info?.foreground;
+          if (fg && Array.isArray(fg.rect) && fg.rect.length === 4) {
+            const [left, top, right] = fg.rect;
+            const winW = Math.max(1, window.screen.width || window.innerWidth);
+            const winH = Math.max(1, window.screen.height || window.innerHeight);
+            const centerPx = (left + right) * 0.5;
+            const worldX = ((centerPx / winW) - 0.5) * (screenHalfWidth * 2);
+            const edgeLimit = Math.max(0.4, screenHalfWidth - 0.45);
+            targetIdleX = Math.max(-edgeLimit, Math.min(edgeLimit, worldX));
+            if (currentVrm) currentVrm.scene.position.x = targetIdleX;
+            const topNdc = 1.0 - (top / winH) * 2.0;
+            perchTargetNdcY = Math.max(-0.88, Math.min(0.48, topNdc + 0.04));
+            locomotionState = 'sit';
+            statusEl.textContent = `🪟 Perched on ${fg.title.slice(0, 32)}...`;
+            statusEl.style.display = 'block';
+            setTimeout(() => { statusEl.style.display = 'none'; }, 2500);
+          } else {
+            perchTargetNdcY = null;
+            locomotionState = 'sit';
+          }
+        }).catch(() => { perchTargetNdcY = null; locomotionState = 'sit'; });
+        return;
+      } else if (act === 'perch_taskbar') {
+        perchTargetNdcY = null;
+        locomotionState = 'sit';
+        statusEl.textContent = '🪑 Back on senpai\'s taskbar!';
       } else if (act === 'sit') {
+        perchTargetNdcY = null;
         locomotionState = 'sit';
         statusEl.textContent = '🪑 Sitting comfortably above the taskbar...';
       } else if (act === 'dance') {
@@ -1681,7 +2018,7 @@
       Distal: 0.25
     };
 
-    function updateFingerPoses(delta, time, isSpeaking, speechLevel, emotion, touch) {
+    function updateFingerPoses(delta, time, isSpeaking, speechLevel, emotion, touch, clipFingers = null, clipWeight = 0) {
       // 1. Emotion & touch modulation
       let curlMult = 1.0;
       let splayMult = 1.0;
@@ -1718,17 +2055,25 @@
 
         const isLeft = (side === 'left');
         const sign = isLeft ? -1.0 : 1.0;
+        const sideOverride = (clipFingers && clipWeight > 0) ? (clipFingers[side] || clipFingers.both || null) : null;
 
         bones.forEach(({ finger, seg, node }) => {
           const baseCurl = (fingerCascade[finger] || 0.25) * (segmentWeights[seg] || 0.3);
-          const totalCurl = Math.max(0.04, (baseCurl * curlMult) - speechMod + microDrift);
+          const effectiveCurlMult = (sideOverride && sideOverride[finger] !== undefined)
+            ? curlMult + (sideOverride[finger] - curlMult) * clipWeight
+            : curlMult;
+          const totalCurl = Math.max(0.02, (baseCurl * effectiveCurlMult) - speechMod + microDrift);
 
           let targetX = 0;
           let targetY = 0;
           let targetZ = sign * totalCurl;
 
           // Natural finger splay (abduction / adduction along Y-axis) - gentle feminine grouping
-          if (finger === 'Index') {
+          if (sideOverride?.spreadV && finger === 'Index') {
+            targetY = (isLeft ? -0.20 : 0.20) * clipWeight;
+          } else if (sideOverride?.spreadV && finger === 'Middle') {
+            targetY = (isLeft ? 0.14 : -0.14) * clipWeight;
+          } else if (finger === 'Index') {
             targetY = (isLeft ? -0.02 : 0.02) * splayMult;
           } else if (finger === 'Ring') {
             targetY = (isLeft ? 0.02 : -0.02) * splayMult;
@@ -1751,6 +2096,7 @@
       const time = clock.getElapsedTime();
 
       if (currentVrm) {
+        let clipSample = null;
         const humanoid = currentVrm.humanoid;
         const hips = humanoid?.getNormalizedBoneNode('hips');
         const spine = humanoid?.getNormalizedBoneNode('spine');
@@ -1814,15 +2160,16 @@
         const gazeLerpFactor = 1.0 - Math.exp(-5.0 * delta);
         lookAtTarget.position.lerp(activeGazeTarget, gazeLerpFactor);
 
-        // ── 3. Phoneme Analysis & Audio Level ──
+        // ── 3. Phoneme Analysis & Smoothed Audio Level ──
         const phonemes = analyzePhonemes();
-        const isSpeaking = phonemes.level > 0.06;
+        smoothSpeechLevel += (phonemes.level - smoothSpeechLevel) * (1.0 - Math.exp(-10.0 * delta));
+        const isSpeaking = smoothSpeechLevel > 0.05;
 
         // ── 4. VRMA Mixer vs. Procedural Bone Priority Gate ──
         const locomotionActive = locomotionState !== 'idle';
         const touchActive = touchState !== null;
         // VRMA only owns bones during an active gesture (wave, nod, cross_arms, etc.)
-        const vrmaOwnsBones = Boolean(mixer && vrmaReady && activeGestureAction && !locomotionActive && !touchActive);
+        const vrmaOwnsBones = Boolean(mixer && vrmaReady && activeGestureAction && !locomotionActive && !touchActive && !isDraggingAvatar && !isFlinging);
 
         if (vrmaOwnsBones) {
           mixer.update(delta);
@@ -1842,8 +2189,8 @@
           }
 
           // Counter-rotate legs against hip tilt so feet remain locked to the floor
-          // Slight -0.10 rad ankle dorsiflexion levels VRoid sneaker soles flat on the taskbar
-          const baseAnkleFlatX = -0.10;
+          // -0.18 rad ankle dorsiflexion drops VRoid sneaker heels flat onto the taskbar
+          const baseAnkleFlatX = -0.18;
           if (locomotionState === 'idle') {
             tLLegZ = 0.025 - tHipsZ;
             tRLegZ = -0.025 - tHipsZ;
@@ -1912,9 +2259,9 @@
           smoothDampEuler(rightShoulder, 0, 0, breathCycle * 0.016, 6.0, delta);
 
           // ── 4. Dynamic Emotional Gestures, Conversational Gesticulation & Articulation ──
-          let tLArmX = -0.06, tLArmY = 0.06, tLArmZ = -1.38 + breathCycle * 0.015;
-          let tRArmX = -0.06, tRArmY = -0.06, tRArmZ = 1.38 - breathCycle * 0.015;
-          let tLLowY = 0.12, tRLowY = -0.12;
+          let tLArmX = -0.06, tLArmY = -0.06, tLArmZ = -1.38 + breathCycle * 0.015;
+          let tRArmX = -0.06, tRArmY = 0.06, tRArmZ = 1.38 - breathCycle * 0.015;
+          let tLLowY = -0.14, tRLowY = 0.14;
           let tLHandX = 0.02, tLHandY = 0.02, tLHandZ = -0.02;
           let tRHandX = 0.02, tRHandY = -0.02, tRHandZ = 0.02;
           let armSpeed = 7.5;
@@ -1932,9 +2279,9 @@
             tHeadRotY = targetHeadY * 0.2;
             tHeadRotZ = -0.16;
           } else if (isSpeaking) {
-            tHeadRotX = -0.04 + Math.sin(time * 8.5) * (phonemes.level * 0.08) + targetHeadX;
+            tHeadRotX = -0.02 + Math.sin(time * 3.2) * Math.min(0.035, smoothSpeechLevel * 0.04) + targetHeadX;
             tHeadRotY = targetHeadY;
-            tHeadRotZ = (currentEmotion === 'angry') ? -0.08 + Math.sin(time * 3.5) * 0.04 : Math.sin(time * 2.8) * 0.025 + targetHeadZ;
+            tHeadRotZ = (currentEmotion === 'angry') ? -0.06 + Math.sin(time * 2.5) * 0.03 : Math.sin(time * 2.2) * 0.02 + targetHeadZ;
           } else if (currentEmotion === 'angry') {
             tHeadRotX = targetHeadX;
             tHeadRotY = targetHeadY;
@@ -1978,42 +2325,38 @@
             tRArmX = -0.3; tRArmY = -0.2; tRArmZ = 0.95;
             tLLowY = 0.3; tRLowY = -0.3;
           } else if (isSpeaking) {
-            // ── Natural Conversational Gesticulation (Fallback when VRMA unavailable) ──
+            // ── Natural Conversational Gesticulation (Position Y owned by Floor Contact Solver) ──
             if (currentEmotion === 'happy') {
-              currentVrm.scene.position.y = groundLevelY + Math.abs(Math.sin(time * 5.0)) * 0.018;
-              const happyWave = Math.sin(time * 4.5) * 0.15;
-              tRArmX = -0.55 + happyWave;
+              const happyWave = Math.sin(time * 3.2) * 0.12;
+              tRArmX = -0.50 + happyWave;
               tRArmY = -0.1;
-              tRArmZ = 0.65 + Math.cos(time * 4.5) * 0.12;
-              tRLowY = -0.75 + Math.sin(time * 4.5) * 0.25;
-              tRHandZ = Math.sin(time * 9.0) * 0.22;
+              tRArmZ = 0.72 + Math.cos(time * 3.2) * 0.09;
+              tRLowY = -0.70 + Math.sin(time * 3.2) * 0.18;
+              tRHandZ = Math.sin(time * 5.0) * 0.15;
 
-              tLArmX = -0.25 + Math.sin(time * 3.0) * 0.10;
+              tLArmX = -0.22 + Math.sin(time * 2.4) * 0.08;
               tLArmY = 0.15;
-              tLArmZ = -1.10 + Math.sin(time * 3.0) * 0.08;
+              tLArmZ = -1.12 + Math.sin(time * 2.4) * 0.06;
               tLLowY = 0.40;
-              armSpeed = 9.0;
+              armSpeed = 7.5;
             } else if (currentEmotion === 'angry' || currentEmotion === 'jealous') {
-              currentVrm.scene.position.y = groundLevelY;
               tLArmX = -0.45; tLArmY = 0.40; tLArmZ = -0.92;
               tRArmX = -0.45; tRArmY = -0.40; tRArmZ = 0.92;
-              tLLowY = 1.25 + Math.sin(time * 4.0) * 0.10;
-              tRLowY = -1.25 - Math.sin(time * 4.0) * 0.10;
+              tLLowY = 1.25 + Math.sin(time * 3.0) * 0.08;
+              tRLowY = -1.25 - Math.sin(time * 3.0) * 0.08;
               tLHandZ = -0.12; tRHandZ = 0.12;
-              armSpeed = 10.0;
+              armSpeed = 8.5;
             } else if (currentEmotion === 'flustered') {
-              currentVrm.scene.position.y = groundLevelY;
-              tLArmX = -0.32 + Math.sin(time * 6.0) * 0.05;
+              tLArmX = -0.32 + Math.sin(time * 4.5) * 0.04;
               tLArmY = 0.22;
               tLArmZ = -0.98;
-              tRArmX = -0.32 + Math.cos(time * 6.0) * 0.05;
+              tRArmX = -0.32 + Math.cos(time * 4.5) * 0.04;
               tRArmY = -0.22;
               tRArmZ = 0.98;
               tLLowY = 0.85; tRLowY = -0.85;
               tLHandZ = 0.15; tRHandZ = -0.15;
-              armSpeed = 11.0;
+              armSpeed = 9.0;
             } else if (currentEmotion === 'smug') {
-              currentVrm.scene.position.y = groundLevelY;
               tLArmX = -0.35; tLArmY = 0.22; tLArmZ = -0.92;
               tLLowY = 0.95;
               tLHandZ = 0.14;
@@ -2023,15 +2366,13 @@
               tRLowY = -0.30;
               armSpeed = 7.0;
             } else if (currentEmotion === 'caring') {
-              currentVrm.scene.position.y = groundLevelY;
               tLArmX = -0.25; tLArmY = 0.14; tLArmZ = -1.02;
               tRArmX = -0.25; tRArmY = -0.14; tRArmZ = 1.02;
               tLLowY = 0.60; tRLowY = -0.60;
               tLHandZ = 0.10; tRHandZ = -0.10;
               armSpeed = 6.0;
             } else if (currentEmotion === 'surprised') {
-              currentVrm.scene.position.y = groundLevelY;
-              if (spine) spine.rotation.x = -0.08;
+              tSpineX = -0.06;
               tLArmX = -0.45 + Math.sin(time * 3.0) * 0.06;
               tLArmY = 0.25;
               tLArmZ = -0.80;
@@ -2040,27 +2381,26 @@
               tRArmZ = 0.80;
               tLLowY = 0.45; tRLowY = -0.45;
               tLHandX = -0.15; tRHandX = -0.15;
-              armSpeed = 9.0;
-            } else {
-              currentVrm.scene.position.y = groundLevelY;
-              const gesticulateY = Math.sin(time * 3.2) * 0.14;
-              const gesticulateZ = Math.cos(time * 2.8) * 0.10;
-              tRArmX = -0.38 + gesticulateY;
-              tRArmY = -0.20;
-              tRArmZ = 0.72 + gesticulateZ;
-              tRLowY = -0.75 + Math.sin(time * 3.2) * 0.22;
-
-              const wristLag = time * 3.2 - 0.45;
-              tRHandX = Math.sin(wristLag) * 0.08;
-              tRHandY = -Math.cos(wristLag) * 0.10;
-              tRHandZ = -Math.sin(wristLag) * 0.15;
-
-              tLArmX = -0.10 + Math.sin(time * 2.0) * 0.06;
-              tLArmY = 0.12;
-              tLArmZ = -1.15 + Math.sin(time * 1.6) * 0.04;
-              tLLowY = 0.25;
-              tLHandZ = 0.08 + Math.sin(time * 1.6) * 0.03;
               armSpeed = 8.0;
+            } else {
+              const gesticulateY = Math.sin(time * 2.8) * 0.11;
+              const gesticulateZ = Math.cos(time * 2.4) * 0.08;
+              tRArmX = -0.36 + gesticulateY;
+              tRArmY = -0.20;
+              tRArmZ = 0.78 + gesticulateZ;
+              tRLowY = -0.72 + Math.sin(time * 2.8) * 0.18;
+
+              const wristLag = time * 2.8 - 0.45;
+              tRHandX = Math.sin(wristLag) * 0.06;
+              tRHandY = -Math.cos(wristLag) * 0.08;
+              tRHandZ = -Math.sin(wristLag) * 0.12;
+
+              tLArmX = -0.10 + Math.sin(time * 2.0) * 0.05;
+              tLArmY = 0.12;
+              tLArmZ = -1.18 + Math.sin(time * 1.6) * 0.03;
+              tLLowY = 0.25;
+              tLHandZ = 0.06 + Math.sin(time * 1.6) * 0.02;
+              armSpeed = 7.0;
             }
           } else if (currentEmotion === 'angry') {
             if (locomotionState === 'idle') currentVrm.scene.position.y = groundLevelY;
@@ -2083,32 +2423,32 @@
             if (stanceCycle === 0) {
               // Natural, relaxed feminine idle standing - arms hang naturally along outer thighs
               tLArmX = -0.06 + Math.sin(time * 0.8) * 0.02;
-              tLArmY = 0.08;
-              tLArmZ = -1.38 + breathCycle * 0.015;
+              tLArmY = -0.06;
+              tLArmZ = -1.36 + breathCycle * 0.018;
               tRArmX = -0.06 + Math.cos(time * 0.8) * 0.02;
-              tRArmY = -0.08;
-              tRArmZ = 1.38 - breathCycle * 0.015;
-              tLLowY = 0.12;
-              tRLowY = -0.12;
+              tRArmY = 0.06;
+              tRArmZ = 1.36 - breathCycle * 0.018;
+              tLLowY = -0.14;
+              tRLowY = 0.14;
               tLHandX = 0.02; tLHandY = 0.02; tLHandZ = -0.02;
               tRHandX = 0.02; tRHandY = -0.02; tRHandZ = 0.02;
             } else if (stanceCycle === 1) {
               // Gentle weight shift - left hand lightly resting forward near waist/hip, right arm hanging naturally
-              tLArmX = -0.14; tLArmY = 0.12; tLArmZ = -1.32;
-              tLLowY = 0.32 + breathCycle * 0.02;
+              tLArmX = -0.12; tLArmY = -0.16; tLArmZ = -1.28;
+              tLLowY = -0.38 + breathCycle * 0.03;
               tLHandX = 0.04; tLHandY = 0.02; tLHandZ = -0.04;
 
-              tRArmX = -0.06; tRArmY = -0.06; tRArmZ = 1.38 - breathCycle * 0.015;
-              tRLowY = -0.12;
+              tRArmX = -0.06; tRArmY = 0.06; tRArmZ = 1.36 - breathCycle * 0.018;
+              tRLowY = 0.14;
               tRHandX = 0.02; tRHandY = -0.02; tRHandZ = 0.02;
             } else {
-              // Casual relaxed stance - arms softly close to torso with soft elbow bend
-              tLArmX = -0.08; tLArmY = 0.06; tLArmZ = -1.36;
-              tLLowY = 0.16;
+              // Casual relaxed stance - arms softly close to torso with soft forward elbow bend
+              tLArmX = -0.08; tLArmY = -0.08; tLArmZ = -1.34;
+              tLLowY = -0.18;
               tLHandZ = -0.02;
 
-              tRArmX = -0.12; tRArmY = -0.10; tRArmZ = 1.32 - breathCycle * 0.015;
-              tRLowY = -0.28;
+              tRArmX = -0.10; tRArmY = 0.12; tRArmZ = 1.30 - breathCycle * 0.018;
+              tRLowY = 0.32;
               tRHandZ = 0.04;
             }
             armSpeed = 4.5;
@@ -2116,46 +2456,58 @@
 
           // ── 5. Procedural Locomotion State Machine (Walk, Sit, Dance, Stretch, Spin, Idle) ──
           if (locomotionState === 'walk') {
-            walkPhase += delta * 4.4;
+            walkPhase += delta * 3.8;
             const strideL = Math.sin(walkPhase);
             const strideR = -strideL;
 
             // VRM humanoid: -X swings thigh forward, +X bends knee backward
-            // Swing phase: cos(walkPhase) > 0 means leg is swinging forward, < 0 means pushing off ground
             const swingVelL = Math.cos(walkPhase);
             const swingVelR = -swingVelL;
 
-            tLLegX = -strideL * 0.34;
-            tRLegX = -strideR * 0.34;
-            tLLegY = 0.03; tRLegY = -0.03;
-            tLLegZ = 0.02; tRLegZ = -0.02;
-            // Knee bends backward (+X) ONLY when swinging forward/lifting off ground, straightens during stance
-            tLKneeX = Math.max(0, swingVelL) * 0.65 + 0.03;
-            tRKneeX = Math.max(0, swingVelR) * 0.65 + 0.03;
-            // Keep planted stance foot completely flat on floor; only lift toe slightly during forward swing
-            tLFootX = (swingVelL > 0) ? (-strideL * 0.10 - swingVelL * 0.12) : -(tLLegX + tLKneeX);
-            tRFootX = (swingVelR > 0) ? (-strideR * 0.10 - swingVelR * 0.12) : -(tRLegX + tRKneeX);
+            // Exact geometric compensation for 0.38 rad stride: L*(1 - cos(0.38)) ≈ 0.058m
+            const doubleSupportDrop = -0.055 * (strideL * strideL);
+            if (hips && restHipsPosition) {
+              hips.position.y = restHipsPosition.y + doubleSupportDrop;
+            }
 
-            // Real-time floor lock handled after bone updates; subtle hip sway only
-            tHipsZ = Math.sin(walkPhase) * 0.035;
-            tHipsY = Math.cos(walkPhase) * 0.06;
-            tSpineY = -tHipsY * 0.65;
-            tSpineZ = -tHipsZ * 0.55;
-            tSpineX = 0.04; // slight natural forward lean while walking
+            tLLegX = -strideL * 0.38;
+            tRLegX = -strideR * 0.38;
+            tLLegY = 0.02; tRLegY = -0.02;
+            tLLegZ = 0.03; tRLegZ = -0.03;
+            // Smooth C-infinity knee & ankle curves with full 0.65 rad knee lift
+            const swingBlendL = 0.5 + 0.5 * Math.tanh(swingVelL * 3.0);
+            const swingBlendR = 0.5 + 0.5 * Math.tanh(swingVelR * 3.0);
+            tLKneeX = 0.06 + Math.max(0, swingVelL) * 0.65;
+            tRKneeX = 0.06 + Math.max(0, swingVelR) * 0.65;
+            // Keep stance foot flat; gently dorsiflex during swing to clear the floor
+            tLFootX = baseAnkleFlatX - (tLLegX + tLKneeX) - swingBlendL * Math.max(0, swingVelL) * 0.14;
+            tRFootX = baseAnkleFlatX - (tRLegX + tRKneeX) - swingBlendR * Math.max(0, swingVelR) * 0.14;
 
-            tLArmX = -strideR * 0.28 - 0.04;
-            tRArmX = -strideL * 0.28 - 0.04;
+            // Lively hip sway & counter-twist across pelvis, spine, chest, and head
+            tHipsZ = strideL * 0.040;
+            tHipsY = strideL * 0.110;
+            tSpineY = -tHipsY * 0.75;
+            tSpineZ = -tHipsZ * 0.70;
+            tSpineX = 0.05;
+            tChestX = 0.03 + Math.abs(strideL) * 0.03;
+            tHeadRotX += Math.sin(walkPhase * 2) * 0.025;
+
+            // Full expressive arm swing opposite to legs
+            tLArmX = strideL * 0.48 - 0.05;
+            tRArmX = -strideL * 0.48 - 0.05;
+            tLArmY = -0.06;
+            tRArmY = 0.06;
             tLArmZ = -1.32; tRArmZ = 1.32;
-            tLLowY = 0.28 + Math.max(0, -strideR) * 0.18;
-            tRLowY = -0.28 - Math.max(0, -strideL) * 0.18;
-            tLHandZ = 0.04; tRHandZ = -0.04;
-            armSpeed = 9.0;
-            legSpeed = 11.0;
+            tLLowY = -0.25 - Math.max(0, -strideL) * 0.35;
+            tRLowY = 0.25 + Math.max(0, strideL) * 0.35;
+            tLHandZ = 0.05; tRHandZ = -0.05;
+            armSpeed = 10.0;
+            legSpeed = 13.0;
 
             const maxWalkX = screenHalfWidth - 0.50;
             const minWalkX = -screenHalfWidth + 0.50;
-            // Match horizontal translation speed to stride length to eliminate ice-skating/floating
-            currentVrm.scene.position.x += walkDirection * delta * 0.42;
+            // Match horizontal translation speed (0.68 m/s) to 0.38 stride length * sin(1.15)
+            currentVrm.scene.position.x += walkDirection * delta * 0.68;
             if (currentVrm.scene.position.x >= maxWalkX) {
               walkDirection = -1;
             } else if (currentVrm.scene.position.x <= minWalkX) {
@@ -2184,22 +2536,32 @@
             locomotionTimer -= delta;
             if (locomotionTimer <= 0) locomotionState = 'idle';
 
-            currentVrm.scene.position.x = Math.sin(time * 3.2) * 0.12;
-            currentVrm.scene.position.y = groundLevelY + Math.abs(Math.sin(time * 6.4)) * 0.024;
-            if (hips) hips.rotation.z = Math.sin(time * 3.2) * 0.06;
-            if (headNode) headNode.rotation.z = Math.cos(time * 3.2) * 0.08;
+            const beat = time * 3.6;
+            const bounce = Math.abs(Math.sin(beat));
+            currentVrm.scene.position.x = targetIdleX + Math.sin(beat) * 0.14;
+            currentVrm.scene.position.y = groundLevelY + bounce * 0.028;
+            tHipsZ = Math.sin(beat) * 0.07;
+            tHipsY = Math.sin(beat) * 0.08;
+            tSpineZ = -tHipsZ * 0.65;
+            tChestX = -0.05 + bounce * 0.05;
+            tHeadRotZ = Math.cos(beat) * 0.12;
+            tHeadRotY = Math.sin(beat * 0.5) * 0.14;
 
-            tLLegX = Math.sin(time * 3.2) * 0.18;
-            tRLegX = -Math.sin(time * 3.2) * 0.18;
-            tLKneeX = Math.max(0, -Math.sin(time * 3.2)) * 0.35;
-            tRKneeX = Math.max(0, Math.sin(time * 3.2)) * 0.35;
+            tLLegX = -0.14 + Math.sin(beat) * 0.22;
+            tRLegX = -0.14 - Math.sin(beat) * 0.22;
+            tLKneeX = 0.22 + Math.max(0, -Math.sin(beat)) * 0.45;
+            tRKneeX = 0.22 + Math.max(0, Math.sin(beat)) * 0.45;
 
-            tLArmZ = -1.60 + Math.sin(time * 3.2) * 0.35;
-            tRArmZ = 1.60 - Math.sin(time * 3.2) * 0.35;
-            tLArmX = -0.30; tRArmX = -0.30;
-            tLLowY = 0.65; tRLowY = -0.65;
-            armSpeed = 10.0;
-            legSpeed = 10.0;
+            tLArmX = -0.85;
+            tRArmX = -0.85;
+            tLArmY = -0.35 + Math.sin(beat) * 0.28;
+            tRArmY = 0.35 + Math.sin(beat) * 0.28;
+            tLArmZ = -0.35 + Math.sin(beat) * 0.45;
+            tRArmZ = 0.35 + Math.sin(beat) * 0.45;
+            tLLowY = -1.45 - Math.cos(beat * 2) * 0.25;
+            tRLowY = 1.45 + Math.cos(beat * 2) * 0.25;
+            armSpeed = 11.0;
+            legSpeed = 11.0;
           } else if (locomotionState === 'stretch') {
             locomotionTimer -= delta;
             if (locomotionTimer <= 0) {
@@ -2211,47 +2573,79 @@
             const progress = Math.max(0, Math.min(1, 1.0 - (locomotionTimer / 4.5)));
             const stretchPhase = Math.sin(progress * Math.PI);
 
-            // Natural upward stretch: arms lift gracefully up and outward, never crossing
-            tLArmZ = -1.38 + stretchPhase * 1.03;  // smoothly lifts from -1.38 up to -0.35
-            tRArmZ = 1.38 - stretchPhase * 1.03;   // smoothly lifts from +1.38 up to +0.35
-            tLArmX = -0.10 - stretchPhase * 0.25;
-            tRArmX = -0.10 - stretchPhase * 0.25;
-            tLArmY = 0.08 + stretchPhase * 0.12;
-            tRArmY = -0.08 - stretchPhase * 0.12;
+            // Overhead stretch: arms lift high overhead, elbows slightly bent inward
+            tLArmX = -0.06 - stretchPhase * 1.15;
+            tRArmX = -0.06 - stretchPhase * 1.15;
+            tLArmY = -0.06 - stretchPhase * 0.40;
+            tRArmY = 0.06 + stretchPhase * 0.40;
+            tLArmZ = -1.36 + stretchPhase * 1.62;
+            tRArmZ = 1.36 - stretchPhase * 1.62;
 
-            tLLowY = 0.20 + stretchPhase * 0.30;
-            tRLowY = -0.20 - stretchPhase * 0.30;
-            tLHandZ = 0.08 + stretchPhase * 0.10;
-            tRHandZ = -0.08 - stretchPhase * 0.10;
+            tLLowY = -0.14 - stretchPhase * 0.65;
+            tRLowY = 0.14 + stretchPhase * 0.65;
+            tLHandZ = 0.04 + stretchPhase * 0.12;
+            tRHandZ = -0.04 - stretchPhase * 0.12;
 
-            if (spine) {
-              spine.rotation.x = -0.05 * stretchPhase;
-              spine.rotation.z = Math.sin(time * 2.0) * 0.02;
-            }
-            if (neck) {
-              neck.rotation.x = -0.06 * stretchPhase;
-              neck.rotation.y = 0;
-            }
-            if (headNode) {
-              headNode.rotation.x = -0.08 * stretchPhase;
-              headNode.rotation.y = 0;
-              headNode.rotation.z = Math.sin(time * 2.0) * 0.02;
-            }
-            currentVrm.scene.position.y = groundLevelY + stretchPhase * 0.015;
-            armSpeed = 5.0;
+            tSpineX = -0.10 * stretchPhase;
+            tSpineZ = Math.sin(time * 2.0) * 0.03 * stretchPhase;
+            tChestX = -0.08 * stretchPhase;
+            tNeckRotX = -0.08 * stretchPhase;
+            tNeckRotY = 0;
+            tHeadRotX = -0.18 * stretchPhase;
+            tHeadRotY = 0;
+            tHeadRotZ = Math.sin(time * 2.0) * 0.04 * stretchPhase;
+            currentVrm.scene.position.y = groundLevelY + stretchPhase * 0.018;
+            armSpeed = 5.5;
           } else if (locomotionState === 'spin') {
-            spinAngle += delta * 6.5;
-            currentVrm.scene.rotation.y = spinAngle;
-            tLArmZ = -0.85; tRArmZ = 0.85;
-            tLArmX = -0.15; tRArmX = -0.15;
-            tLLowY = 0.35; tRLowY = -0.35;
+            spinAngle += delta * 6.2;
+            const u = Math.min(1, spinAngle / (Math.PI * 2));
+            const easedAngle = (u * u * (3 - 2 * u)) * (Math.PI * 2);
+            currentVrm.scene.rotation.y = easedAngle;
+            tChestX = -0.06;
+            tHeadRotZ = 0.08;
+            tLArmX = -0.45; tRArmX = -0.45;
+            tLArmY = -0.35; tRArmY = 0.35;
+            tLArmZ = -0.55; tRArmZ = 0.55;
+            tLLowY = -0.48; tRLowY = 0.48;
+            armSpeed = 9.0;
             if (spinAngle >= Math.PI * 2) {
               currentVrm.scene.rotation.y = 0;
               locomotionState = 'idle';
             }
           } else {
-            currentVrm.scene.position.x += (targetIdleX - currentVrm.scene.position.x) * (1.0 - Math.exp(-4.0 * delta));
-            currentVrm.scene.position.y += (groundLevelY - currentVrm.scene.position.y) * (1.0 - Math.exp(-5.0 * delta));
+            if (isDraggingAvatar && hasMovedDuringDrag) {
+              const dragSmooth = 1.0 - Math.exp(-22.0 * delta);
+              const prevX = currentVrm.scene.position.x;
+              currentVrm.scene.position.x += (dragTargetX - currentVrm.scene.position.x) * dragSmooth;
+              currentVrm.scene.position.y += (dragTargetY - currentVrm.scene.position.y) * dragSmooth;
+              const velX = (currentVrm.scene.position.x - prevX) / Math.max(0.001, delta);
+              dragInertiaX += (Math.max(-0.32, Math.min(0.32, -velX * 0.08)) - dragInertiaX) * (1.0 - Math.exp(-12.0 * delta));
+              tSpineZ += dragInertiaX;
+              tHeadRotZ -= dragInertiaX * 0.6;
+              tLLegX += 0.18 + Math.sin(time * 7.5) * 0.08;
+              tRLegX += 0.22 - Math.sin(time * 7.5) * 0.08;
+              tLKneeX += 0.35;
+              tRKneeX += 0.42;
+              tLArmZ = -0.65;
+              tRArmZ = 0.65;
+              armSpeed = 12.0;
+              legSpeed = 12.0;
+            } else if (isFlinging) {
+              dragInertiaX += (Math.max(-0.28, Math.min(0.28, -flingVx * 0.06)) - dragInertiaX) * (1.0 - Math.exp(-10.0 * delta));
+              tSpineZ += dragInertiaX;
+              tLLegX += 0.28;
+              tRLegX += 0.34;
+              tLKneeX += 0.45;
+              tRKneeX += 0.50;
+              tLArmZ = -0.55;
+              tRArmZ = 0.55;
+              armSpeed = 12.0;
+              legSpeed = 12.0;
+            } else {
+              dragInertiaX *= Math.exp(-10.0 * delta);
+              currentVrm.scene.position.x += (targetIdleX - currentVrm.scene.position.x) * (1.0 - Math.exp(-4.0 * delta));
+              currentVrm.scene.position.y += (groundLevelY - currentVrm.scene.position.y) * (1.0 - Math.exp(-5.0 * delta));
+            }
             currentVrm.scene.rotation.y += (0 - currentVrm.scene.rotation.y) * (1.0 - Math.exp(-5.0 * delta));
 
             // Organic, varied autonomous companionship actions during prolonged silence
@@ -2277,8 +2671,62 @@
             }
           }
 
-          // Apply smooth exponential damping to hips, spine, chest, neck, head, legs, arms, and wrists
-          smoothDampEuler(hips, tHipsX, tHipsY, tHipsZ, 7.0, delta);
+          clipSample = poseClipPlayer?.sampleTargets(delta);
+          if (clipSample && clipSample.weight > 0) {
+            const w = clipSample.weight;
+            const p = clipSample.pose;
+            const mix = (cur, target) => (target !== undefined ? cur + (target - cur) * w : cur);
+            tSpineX = mix(tSpineX, p.spineX);
+            tSpineY = mix(tSpineY, p.spineY);
+            tSpineZ = mix(tSpineZ, p.spineZ);
+            tChestX = mix(tChestX, p.chestX);
+            tChestY = mix(tChestY, p.chestY);
+            tChestZ = mix(tChestZ, p.chestZ);
+            tHeadRotX = mix(tHeadRotX, p.headX);
+            tHeadRotY = mix(tHeadRotY, p.headY);
+            tHeadRotZ = mix(tHeadRotZ, p.headZ);
+            tLArmX = mix(tLArmX, p.lArmX);
+            tLArmY = mix(tLArmY, p.lArmY);
+            tLArmZ = mix(tLArmZ, p.lArmZ);
+            tRArmX = mix(tRArmX, p.rArmX);
+            tRArmY = mix(tRArmY, p.rArmY);
+            tRArmZ = mix(tRArmZ, p.rArmZ);
+            tLLowY = mix(tLLowY, p.lLowY);
+            tRLowY = mix(tRLowY, p.rLowY);
+            tLHandX = mix(tLHandX, p.lHandX);
+            tLHandY = mix(tLHandY, p.lHandY);
+            tLHandZ = mix(tLHandZ, p.lHandZ);
+            tRHandX = mix(tRHandX, p.rHandX);
+            tRHandY = mix(tRHandY, p.rHandY);
+            tRHandZ = mix(tRHandZ, p.rHandZ);
+            tLLegX = mix(tLLegX, p.lLegX);
+            tRLegX = mix(tRLegX, p.rLegX);
+            tLKneeX = mix(tLKneeX, p.lKneeX);
+            tRKneeX = mix(tRKneeX, p.rKneeX);
+            if (p.hipsX !== undefined && hips) {
+              hips.rotation.x = p.hipsX;
+            }
+            if (p.hipsY !== undefined && hips && restHipsPosition) {
+              hips.position.y = restHipsPosition.y + p.hipsY * w;
+            }
+            if (p.hipsZ !== undefined && hips && restHipsPosition) {
+              hips.position.z = restHipsPosition.z + p.hipsZ * w;
+            }
+            armSpeed = (p.hipsX !== undefined) ? 16.0 : 10.0;
+            if (p.lLegX !== undefined || p.lKneeX !== undefined) legSpeed = 18.0;
+          }
+
+          // Normalize hips pitch modulo 2*PI after full-rotation clips (e.g. backflip)
+          if (hips) {
+            if (clipSample?.pose?.hipsX !== undefined) {
+              smoothDampEuler(hips, hips.rotation.x, tHipsY, tHipsZ, 7.0, delta);
+            } else {
+              if (Math.abs(hips.rotation.x) > Math.PI) {
+                hips.rotation.x = ((hips.rotation.x + Math.PI) % (Math.PI * 2) + Math.PI * 2) % (Math.PI * 2) - Math.PI;
+              }
+              smoothDampEuler(hips, tHipsX, tHipsY, tHipsZ, 7.0, delta);
+            }
+          }
           smoothDampEuler(spine, tSpineX, tSpineY, tSpineZ, 6.5, delta);
           if (chest !== spine) smoothDampEuler(chest, tChestX, tChestY, tChestZ, 6.5, delta);
           smoothDampEuler(neck, tNeckRotX, tNeckRotY, tNeckRotZ, 8.0, delta);
@@ -2289,7 +2737,7 @@
           } else if (circadianDozing && !isSpeaking && touchState === null) {
             tHeadRotX += 0.16 + Math.sin(time * 0.9) * 0.03;
           }
-          smoothDampEuler(headNode, tHeadRotX, tHeadRotY, tHeadRotZ, 8.5, delta);
+          smoothDampEuler(headNode, tHeadRotX, tHeadRotY, tHeadRotZ, 6.0, delta);
 
           smoothDampEuler(leftUpperLeg, tLLegX, tLLegY, tLLegZ, legSpeed, delta);
           smoothDampEuler(rightUpperLeg, tRLegX, tRLegY, tRLegZ, legSpeed, delta);
@@ -2306,22 +2754,13 @@
           if (leftHand) smoothDampEuler(leftHand, tLHandX, tLHandY, tLHandZ, armSpeed, delta);
           if (rightHand) smoothDampEuler(rightHand, tRHandX, tRHandY, tRHandZ, armSpeed, delta);
 
-          // Update all finger joints (resting curl cascade, emotional splay, speech flutter)
-          updateFingerPoses(delta, time, isSpeaking, phonemes.level, currentEmotion, touchState);
+          // Update all finger joints (resting curl cascade, emotional splay, speech flutter, clip overrides)
+          updateFingerPoses(delta, time, isSpeaking, phonemes.level, currentEmotion, touchState, clipSample?.fingers || null, clipSample?.weight || 0);
 
           // ── Gaze Tracking, Prolonged Stare & Playful Cursor Swatting ──
           if (stareCooldownTimer > 0) stareCooldownTimer -= delta;
           if (swatCooldownTimer > 0) swatCooldownTimer -= delta;
           if (musicBeatLevel > 0) musicBeatLevel = Math.max(0, musicBeatLevel - delta * 1.8);
-
-          if (headNode && !isSpeaking && touchState === null) {
-            if (musicBeatLevel > 0.04) {
-              headNode.rotation.x += Math.sin(time * 9.5) * musicBeatLevel * 0.09;
-              headNode.rotation.z += Math.cos(time * 4.75) * musicBeatLevel * 0.05;
-            } else if (circadianDozing) {
-              headNode.rotation.x += 0.16 + Math.sin(time * 0.9) * 0.03;
-            }
-          }
 
           if (currentVrm && camera && !isDraggingAvatar) {
             mouse.x = (lastMouseClientX / window.innerWidth) * 2 - 1;
@@ -2346,14 +2785,33 @@
           }
         }
 
-        // ── 5. Viseme Blendshapes & Micro-Expressions ──
+        // ── 5. Viseme Blendshapes (Smoothed) & Micro-Expressions ──
         const expr = currentVrm.expressionManager;
         if (expr) {
-          expr.setValue('aa', phonemes.aa);
-          expr.setValue('oh', phonemes.oh);
-          expr.setValue('ih', phonemes.ih);
-          expr.setValue('ee', phonemes.ee);
-          expr.setValue('ou', phonemes.ou);
+          let locoExpr = null;
+          if (locomotionState === 'walk') {
+            locoExpr = { happy: 0.48, relaxed: 0.35 };
+          } else if (locomotionState === 'dance') {
+            locoExpr = { happy: 0.95, ee: 0.28 };
+          } else if (locomotionState === 'stretch') {
+            const sp = Math.sin(Math.max(0, Math.min(1, 1.0 - (locomotionTimer / 4.5))) * Math.PI);
+            locoExpr = { relaxed: 0.90, blink: 0.72 * sp, oh: 0.45 * sp };
+          } else if (locomotionState === 'spin') {
+            locoExpr = { happy: 0.92, ee: 0.25 };
+          } else if (locomotionState === 'sit') {
+            locoExpr = { happy: 0.35, relaxed: 0.50 };
+          }
+
+          const mouthAttack = 1.0 - Math.exp(-32.0 * delta);
+          const mouthRelease = 1.0 - Math.exp(-24.0 * delta);
+          ['aa', 'oh', 'ih', 'ee', 'ou'].forEach((v) => {
+            const clipMouth = (!isSpeaking && clipSample?.expression?.[v]) ? clipSample.expression[v] * clipSample.weight : 0;
+            const locoMouth = (!isSpeaking && locoExpr?.[v]) ? locoExpr[v] : 0;
+            const target = Math.min(0.85, Math.max(phonemes[v] || 0, clipMouth, locoMouth));
+            const alpha = (target > smoothMouth[v]) ? mouthAttack : mouthRelease;
+            smoothMouth[v] += (target - smoothMouth[v]) * alpha;
+            expr.setValue(v, smoothMouth[v]);
+          });
 
           // Touch & Deterministic Intensity-Scaled Emotion transitions
           if (touchState === 'headpat') {
@@ -2368,22 +2826,44 @@
             expr.setValue('happy', 0.85);
             expr.setValue('blink', 0.45);
           } else {
-            const targetWeights = computeBlendshapeTargets(currentEmotion, currentIntensity);
+            const targetWeights = (currentRichEmotion && currentRichEmotion !== 'neutral')
+              ? computeRichBlendshapes(currentRichEmotion, currentRichIntensity)
+              : computeBlendshapeTargets(currentEmotion, currentIntensity);
+            const clipExpr = (clipSample?.expression && clipSample.weight > 0) ? clipSample.expression : null;
             blendshapePresets.forEach((preset) => {
-              const target = targetWeights[preset] ?? 0.0;
+              const baseTarget = targetWeights[preset] ?? 0.0;
+              const clipTarget = (clipExpr && clipExpr[preset] !== undefined) ? clipExpr[preset] * clipSample.weight : 0.0;
+              const locoTarget = (locoExpr && locoExpr[preset] !== undefined) ? locoExpr[preset] : 0.0;
+              const target = Math.min(1.0, Math.max(baseTarget, clipTarget, locoTarget));
               emotionWeights[preset] += (target - emotionWeights[preset]) * 0.12;
-              try { expr.setValue(preset, emotionWeights[preset]); } catch {}
+              try { expr.setValue(preset, emotionWeights[preset]); } catch { }
             });
 
-            // Subtle facial micro-expressions (gentle micro-smile / curious brow pulse)
-            if (currentEmotion === 'neutral' && !isSpeaking) {
-              const microSmile = Math.max(0, Math.sin(time * 0.65) * 0.08);
-              try { expr.setValue('happy', Math.max(emotionWeights.happy || 0, microSmile)); } catch {}
+            // Subtle alive idle micro-expression (gentle warm micro-smile + soft relaxed eyes)
+            if (currentEmotion === 'neutral' && !isSpeaking && !locoExpr && !clipExpr) {
+              const microSmile = 0.12 + Math.max(0, Math.sin(time * 0.65) * 0.10);
+              const microRelax = 0.12 + Math.max(0, Math.cos(time * 0.45) * 0.08);
+              try {
+                expr.setValue('happy', Math.max(emotionWeights.happy || 0, microSmile));
+                expr.setValue('relaxed', Math.max(emotionWeights.relaxed || 0, microRelax));
+              } catch { }
             }
           }
 
-          // Natural Organic Blinking (faster when flustered/surprised, drowsy when late-night dozing)
-          if (circadianDozing && !isSpeaking && touchState === null) {
+          // Wink / asymmetric eye expressions from active pose clip
+          const winkL = (clipSample?.expression?.blinkLeft && clipSample.weight > 0.1) ? clipSample.expression.blinkLeft * clipSample.weight : 0;
+          const winkR = (clipSample?.expression?.blinkRight && clipSample.weight > 0.1) ? clipSample.expression.blinkRight * clipSample.weight : 0;
+          try {
+            expr.setValue('blinkLeft', winkL);
+            expr.setValue('blinkRight', winkR);
+          } catch { }
+
+          // Natural Organic Blinking (faster when flustered/surprised, drowsy when late-night dozing or sleepy-yawn)
+          if (clipSample?.expression?.blink && clipSample.weight > 0.15) {
+            expr.setValue('blink', clipSample.expression.blink * clipSample.weight);
+          } else if (locoExpr?.blink && locoExpr.blink > 0.15) {
+            expr.setValue('blink', locoExpr.blink);
+          } else if (circadianDozing && !isSpeaking && touchState === null) {
             expr.setValue('blink', 0.78);
           } else {
             const blinkSpeedMult = (currentEmotion === 'flustered' || currentEmotion === 'surprised') ? 0.55 : (circadianSleepy ? 1.5 : 1.0);
@@ -2415,20 +2895,70 @@
         }
 
         vfxController?.update(delta);
+        quarksVfx?.update(delta, performance.now());
         currentVrm.update(delta);
 
+        // ── 5b. Fling Physics & Gravity Bounce ──
+        if (isFlinging && currentVrm) {
+          currentVrm.scene.position.x += flingVx * delta;
+          currentVrm.scene.position.y += flingVy * delta;
+          flingVy -= 9.5 * delta;
+          const edgeLimit = Math.max(0.4, screenHalfWidth - 0.35);
+          if (currentVrm.scene.position.x > edgeLimit) {
+            currentVrm.scene.position.x = edgeLimit;
+            flingVx = -Math.abs(flingVx) * 0.5;
+          } else if (currentVrm.scene.position.x < -edgeLimit) {
+            currentVrm.scene.position.x = -edgeLimit;
+            flingVx = Math.abs(flingVx) * 0.5;
+          }
+          if (currentVrm.scene.position.y <= groundLevelY) {
+            currentVrm.scene.position.y = groundLevelY;
+            if (Math.abs(flingVy) > 1.4) {
+              flingVy = Math.abs(flingVy) * 0.35;
+              flingVx *= 0.65;
+            } else {
+              flingVx = 0;
+              flingVy = 0;
+              isFlinging = false;
+              targetIdleX = currentVrm.scene.position.x;
+            }
+          }
+        }
+
         // ── 6. Real-Time NDC Floor Contact Solver (Pins feet or sitting hips to exact bottom pixel of workArea) ──
-        if (isTransparent && !isDraggingAvatar) {
+        const isAirborneClip = Boolean(clipSample && (clipSample.pose?.hipsX !== undefined || (clipSample.pose?.hipsY ?? 0) > 0.015));
+        if (isTransparent && !isDraggingAvatar && !isFlinging) {
           currentVrm.scene.updateMatrixWorld(true);
           const halfH = visibleHeight * 0.5;
-          if (locomotionState === 'sit') {
+          if (isAirborneClip) {
+            // Keep scene grounded at floor plane while allowing true airborne jump, and prevent any bone dipping below floor
+            currentVrm.scene.position.y += (groundLevelY - currentVrm.scene.position.y) * (1.0 - Math.exp(-14.0 * delta));
+            currentVrm.scene.updateMatrixWorld(true);
+            const checkBones = ['leftToes', 'rightToes', 'leftFoot', 'rightFoot', 'head', 'chest', 'hips'];
+            let minProjY = Infinity;
+            const wp = new THREE.Vector3();
+            for (const bName of checkBones) {
+              const bNode = currentVrm.humanoid?.getNormalizedBoneNode(bName);
+              if (bNode) {
+                bNode.getWorldPosition(wp);
+                if (bName === 'head') wp.y -= 0.16; // account for crown/hair radius when inverted
+                if (bName === 'leftFoot' || bName === 'rightFoot') wp.y -= 0.05;
+                const py = wp.project(camera).y;
+                if (py < minProjY) minProjY = py;
+              }
+            }
+            if (minProjY < -0.99) {
+              currentVrm.scene.position.y += (-0.99 - minProjY) * halfH;
+            }
+          } else if (locomotionState === 'sit') {
             const hipsNode = currentVrm.humanoid?.getNormalizedBoneNode('hips');
             if (hipsNode) {
               const hp = new THREE.Vector3();
               hipsNode.getWorldPosition(hp);
               const proj = hp.clone().project(camera);
-              // Keep sitting hips just above the taskbar (NDC -0.88)
-              const ndcErr = -0.88 - proj.y;
+              // Keep sitting hips just above the taskbar (NDC -0.88) or perched on active window top edge
+              const sitNdcTarget = (perchTargetNdcY !== null) ? perchTargetNdcY : -0.88;
+              const ndcErr = sitNdcTarget - proj.y;
               currentVrm.scene.position.y += (ndcErr * halfH) * (1.0 - Math.exp(-12.0 * delta));
             }
           } else {
@@ -2447,14 +2977,15 @@
                 const hL = new THREE.Vector3(), hR = new THREE.Vector3();
                 lFoot.getWorldPosition(hL);
                 rFoot.getWorldPosition(hR);
-                heelY = Math.min(hL.y, hR.y) - 0.048;
+                heelY = Math.min(hL.y, hR.y) - 0.055;
               }
               const lowestPos = (pL.y <= pR.y ? pL : pR).clone();
               lowestPos.y = Math.min(toeY, heelY);
               const proj = lowestPos.project(camera);
-              // NDC -1.005 pins both heel and toe soles flush onto the Windows taskbar
+              // Pin lowest foot to taskbar (-1.005) with smooth damping during walk so she never walks in air or bumps
               const ndcErr = -1.005 - proj.y;
-              currentVrm.scene.position.y += (ndcErr * halfH) * (1.0 - Math.exp(-20.0 * delta));
+              const floorSnapSpeed = (locomotionState === 'walk') ? 12.0 : 20.0;
+              currentVrm.scene.position.y += (ndcErr * halfH) * (1.0 - Math.exp(-floorSnapSpeed * delta));
             }
           }
           // Keep avatar strictly inside screen horizontal bounds
@@ -2467,6 +2998,24 @@
             currentVrm.scene.position.x = -edgeLimit;
             targetIdleX = -edgeLimit;
             if (locomotionState === 'walk') walkDirection = 1;
+          }
+        } else if (isAirborneClip) {
+          // Hard floor guard in non-transparent viewer mode too
+          currentVrm.scene.updateMatrixWorld(true);
+          const checkBones = ['leftToes', 'rightToes', 'leftFoot', 'rightFoot', 'head', 'chest', 'hips'];
+          let minWorldY = Infinity;
+          const wp = new THREE.Vector3();
+          for (const bName of checkBones) {
+            const bNode = currentVrm.humanoid?.getNormalizedBoneNode(bName);
+            if (bNode) {
+              bNode.getWorldPosition(wp);
+              if (bName === 'head') wp.y -= 0.16;
+              if (bName === 'leftFoot' || bName === 'rightFoot') wp.y -= 0.05;
+              if (wp.y < minWorldY) minWorldY = wp.y;
+            }
+          }
+          if (minWorldY < groundLevelY) {
+            currentVrm.scene.position.y += (groundLevelY - minWorldY);
           }
         }
       }
@@ -2552,4 +3101,5 @@
     });
   </script>
 </body>
+
 </html>

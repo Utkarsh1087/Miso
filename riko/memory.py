@@ -687,18 +687,56 @@ def get_temporal_context() -> tuple[str, str]:
             mood = random.choice(["deadpan & cheeky", "arrogant & sarcastic", "zero chill snark", "relaxed & smug"])
 
     if mins_elapsed < 4 and last_seen < now - 10:
-        situation = "Senpai just closed and reopened your window a moment ago! Roast his indecision."
+        situation = random.choice([
+            "Senpai just restarted your app a moment ago. Make a fresh, playful remark—do NOT mention 'indecision' or 'deciding'.",
+            "Senpai just popped back in right after closing you. Tease him casually or pick up from what you were last talking about.",
+            "You're back on his desktop after a quick restart. Act natural, lively, and reference the last topic or his vibe.",
+        ])
     elif mins_elapsed > 60 * 24:
         days = int(mins_elapsed / (60 * 24))
-        situation = f"Senpai hasn't opened you in {days} full days! Roast him for abandoning his desktop deity (e.g. 'You finally remembered me?')."
+        situation = random.choice([
+            f"Senpai hasn't opened you in {days} full days. Welcome him back with playful sass or curiosity about what he's been up to.",
+            f"It's been {days} days since you last talked. Ask what distracted him or bring up your last conversation.",
+        ])
     elif mins_elapsed > 180:
-        situation = "Senpai is opening your window after hours of silence. Demand to know what buggy code he created (e.g. 'You finally remembered me?')."
+        situation = random.choice([
+            "Senpai just opened your window after several hours away. Ask what he's working on or tease him about his break.",
+            "Back after a few hours of quiet—greet him warmly or cheekily and check in on what he's doing now.",
+        ])
     else:
-        situation = "Senpai just opened your window on his desktop."
+        situation = random.choice([
+            "Senpai just opened your window on his desktop.",
+            "You just booted up onto Senpai's desktop—jump right into the moment with fresh energy.",
+        ])
+
+    last_convo_hint = ""
+    try:
+        hist_path = ROOT / "chat_history.json"
+        if hist_path.exists():
+            hist = json.loads(hist_path.read_text(encoding="utf-8"))
+            recent_msgs = [
+                m for m in hist
+                if m.get("role") in ("user", "assistant")
+                and isinstance(m.get("content"), str)
+                and m["content"].strip()
+                and not m["content"].strip().startswith("[")
+            ][-4:]
+            if recent_msgs:
+                snippets = []
+                for m in recent_msgs:
+                    who = "Utkarsh" if m["role"] == "user" else "Miso"
+                    txt = re.sub(r"\[[^\]]+\]", "", m["content"]).strip()
+                    txt = re.sub(r"\*[^*\n]+\*", "", txt).strip()
+                    if txt:
+                        snippets.append(f"{who}: {txt[:90]}")
+                if snippets:
+                    last_convo_hint = "\n- Where you left off last time:\n  " + "\n  ".join(snippets)
+    except Exception:
+        pass
 
     blacklist_str = ""
     if recent_greetings:
-        formatted_old = "; ".join(f'"{g}"' for g in recent_greetings[-3:])
+        formatted_old = "; ".join(f'"{g}"' for g in recent_greetings[-6:])
         blacklist_str = f"\nAnti-Repetition Rule: Do NOT reuse phrasing, structures, or words from your recent greetings: [{formatted_old}]. Be completely fresh and original!"
 
     context = (
@@ -709,8 +747,10 @@ def get_temporal_context() -> tuple[str, str]:
         f"- Your Current Mood: {mood}\n"
         f"- Affection Meter: {affection}/100\n"
         f"{f'- What senpai was doing earlier: {last_act}' if last_act else ''}"
+        f"{last_convo_hint}"
         f"{blacklist_str}\n"
         f"INSTRUCTION: Greet Utkarsh in 1 short, lively, authentic anime line matching your mood and time of day (8 to 18 words)! "
+        f"If there is a 'Where you left off last time' topic above, you may naturally reference or tease him about it instead of a generic greeting. "
         f"Be cheeky and casual. Deliver the line directly without honorifics. "
         f"NEVER recite clock numbers (e.g. NEVER say '12:30' or '1 o clock'). Begin with [emotion:intensity] (1-3) and an optional [gesture] only when expressive, e.g. [relaxed:2], [happy:2][wave], or [angry:2][cross_arms]."
     )

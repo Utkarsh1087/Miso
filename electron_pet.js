@@ -100,15 +100,20 @@ function startBackendServer() {
 function stopBackendServer() {
   if (backendProcess) {
     console.log('[electron] Stopping backend process...');
+    const pid = backendProcess.pid;
     try {
-      backendProcess.kill();
+      if (process.platform === 'win32' && pid) {
+        require('child_process').execSync(`taskkill /pid ${pid} /T /F`, { stdio: 'ignore', windowsHide: true });
+      } else {
+        backendProcess.kill();
+      }
     } catch {}
     backendProcess = null;
   }
 }
 
 function loadSavedConfig() {
-  const config = { GROQ_API_KEY: '', FISH_API_KEY: '', mic: 'default', mode: 'hands-free' };
+  const config = { GROQ_API_KEY: '', mic: 'default', mode: 'hands-free' };
   if (fs.existsSync(envPath)) {
     const raw = fs.readFileSync(envPath, 'utf-8');
     raw.split('\n').forEach(line => {
@@ -117,7 +122,6 @@ function loadSavedConfig() {
         const k = match[1].trim();
         const v = match[2].trim();
         if (k === 'GROQ_API_KEY') config.GROQ_API_KEY = v;
-        if (k === 'FISH_API_KEY') config.FISH_API_KEY = v;
       }
     });
   }
@@ -131,8 +135,7 @@ function saveConfig(settings) {
   }
 
   const keysToUpdate = {
-    GROQ_API_KEY: settings.GROQ_API_KEY || '',
-    FISH_API_KEY: settings.FISH_API_KEY || ''
+    GROQ_API_KEY: settings.GROQ_API_KEY || ''
   };
 
   const updatedKeys = new Set();
@@ -216,19 +219,20 @@ function createMainWindow() {
   const currentDisplay = displays[currentDisplayIndex];
   const { x, y, width, height } = currentDisplay.workArea;
 
+  const appIconPath = path.join(__dirname, 'client', 'vfx', 'heart_pop.png');
   mainWindow = new BrowserWindow({
     width: width,
     height: height,
     x: x,
     y: y,
+    icon: fs.existsSync(appIconPath) ? appIconPath : undefined,
     transparent: true,
     frame: false,
     alwaysOnTop: true,
     hasShadow: false,
     resizable: false,
-    skipTaskbar: true,
+    skipTaskbar: false,
     focusable: false,
-    type: 'toolbar',
     backgroundColor: '#00000000',
     webPreferences: {
       nodeIntegration: false,
@@ -400,12 +404,17 @@ ipcMain.on('open-external', (event, url) => {
   }
 });
 
+ipcMain.on('quit-app', () => {
+  app.isQuitting = true;
+  app.quit();
+});
+
 function createTray() {
   if (tray) return;
   // Create simple system tray context menu
-  const iconPath = path.join(__dirname, 'client', 'favicon.ico');
+  const iconPath = path.join(__dirname, 'client', 'vfx', 'heart_pop.png');
   try {
-    tray = new Tray(fs.existsSync(iconPath) ? iconPath : path.join(__dirname, 'docs', 'banner-dark.png'));
+    tray = new Tray(fs.existsSync(iconPath) ? iconPath : path.join(__dirname, 'client', 'vfx', 'sparkles.png'));
   } catch (e) {
     // If icon missing, skip tray gracefully
     return;
@@ -434,7 +443,7 @@ function initApp() {
   createTray();
   const cfg = loadSavedConfig();
   // If first launch without configured API keys, show setup window first!
-  if (!cfg.GROQ_API_KEY || !cfg.FISH_API_KEY) {
+  if (!cfg.GROQ_API_KEY) {
     createSetupWindow();
   } else {
     startBackendServer();
@@ -453,4 +462,14 @@ app.on('window-all-closed', () => {
   if (process.platform !== 'darwin') {
     app.quit();
   }
+});
+
+process.on('SIGINT', () => {
+  stopBackendServer();
+  process.exit(0);
+});
+
+process.on('SIGTERM', () => {
+  stopBackendServer();
+  process.exit(0);
 });

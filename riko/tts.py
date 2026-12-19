@@ -101,9 +101,6 @@ class SentenceSegmenter:
 
 
 def check(cfg):
-    if cfg["tts"] == "fish":
-        need_key("FISH_API_KEY", "tts: fish")
-        return
     ref_audio = ROOT / cfg["sovits"]["ref_audio_path"]
     if not ref_audio.exists():
         sys.exit(f"[setup] Voice sample not found: {ref_audio}")
@@ -111,7 +108,7 @@ def check(cfg):
         requests.head(cfg["sovits"]["url"], timeout=3)
     except requests.ConnectionError:
         sys.exit(f"[setup] GPT-SoVITS is not running at {cfg['sovits']['url']}. "
-                 "Start its API first (python api_v2.py in your GPT-SoVITS folder), or use --tts fish.")
+                 "Start its API first (python api_v2.py in your GPT-SoVITS folder).")
     print(f"[setup] GPT-SoVITS is running at {cfg['sovits']['url']}")
 
 
@@ -127,9 +124,13 @@ def clean_for_speech(text: str) -> str:
     t = re.sub(r"\[[^\]]+\]", "", t).strip()
     # Strip forced anime filler noises that distort vocal register
     t = re.sub(r"(?i)\b(fufu+|fu-fu+|ara\s+ara)\b~*", "", t)
+    # Strip leading standalone vocalized action words (e.g. "Tch...", "Sigh...")
+    t = re.sub(r"(?i)^\s*(?:tch|sigh)\b[,.\s!…]*", "", t)
     # Strip emojis (Fish Audio phonetically pronounces emoji names like 'smiling face' or 'sparkles')
     t = re.sub(r"[\u2600-\u27BF\U00010000-\U0010FFFF]", "", t)
-    # Strip asterisks & markdown formatting
+    # Strip stage directions / actions inside *...* so TTS never reads them aloud
+    t = re.sub(r"\*[^*\n]+\*", " ", t)
+    # Strip stray asterisks & markdown formatting
     t = re.sub(r"[\*\_#`]+", "", t)
     # Strip musical notes & unpronounceable symbol spam
     t = re.sub(r"[♪♫♬♩]+", " ", t)
@@ -176,7 +177,7 @@ def split_into_sentences(text: str) -> list[str]:
 def speak(text, cfg, filename="riko.wav"):
     """Make her say `text`. Returns the path of the generated WAV file."""
     clean_text = clean_for_speech(text)
-    audio = _fish(clean_text, cfg["fish"]) if cfg["tts"] == "fish" else _sovits(clean_text, cfg["sovits"])
+    audio = _sovits(clean_text, cfg["sovits"])
     data, sample_rate = sf.read(io.BytesIO(audio))
 
     # Smooth tail pad (350ms): ensures the final word, consonant release, and natural room decay resonate cleanly
@@ -210,40 +211,8 @@ def _sovits(text, s):
     return response.content
 
 
-def _fish(text, f):
-    body = {
-        "text": text,
-        "format": "wav",
-        "latency": "balanced",
-        "temperature": float(f.get("temperature", 0.2)),
-        "top_p": float(f.get("top_p", 0.7)),
-        "repetition_penalty": float(f.get("repetition_penalty", 1.2)),
-        "normalize": bool(f.get("normalize", True))
-    }
-    if f.get("voice_id"):
-        body["reference_id"] = f["voice_id"]
-    
-    speed = float(f.get("speed", 1.0))
-    body["prosody"] = {"speed": speed}
-    
-    headers = {
-        "Authorization": f"Bearer {os.getenv('FISH_API_KEY')}",
-        "model": f.get("model", "s2.1-pro")
-    }
-    response = requests.post(
-        "https://api.fish.audio/v1/tts",
-        headers=headers,
-        json=body,
-        timeout=120,
-    )
-    response.raise_for_status()
-    return response.content
-
-
 if __name__ == "__main__":
     from riko.config import load_config
     cfg = load_config()
-    if "--fish" in sys.argv:
-        cfg["tts"] = "fish"
     check(cfg)
     print("Wrote", speak("If you can hear this, my voice is set up correctly.", cfg))

@@ -11,7 +11,7 @@ from openai import OpenAI
 from riko import memory, tags, tools
 from riko.config import ROOT
 
-MAX_HISTORY_TURNS = 12  # keeps the last 12 messages in context to prevent token limit spikes
+MAX_HISTORY_TURNS = 24  # keeps the last 24 messages in context across restarts without token spikes
 _active_cancel_event = threading.Event()
 
 
@@ -53,8 +53,9 @@ def resolve_provider_client(cfg: dict) -> tuple[OpenAI, str, str]:
         except Exception:
             providers_cfg = {}
 
+    from riko import groq_pool
     if not provider:
-        if os.getenv("GROQ_API_KEY") and not os.getenv("OPENAI_API_KEY"):
+        if groq_pool.has_groq_key() and not os.getenv("OPENAI_API_KEY"):
             provider = "groq"
         elif os.getenv("OPENROUTER_API_KEY") and not os.getenv("OPENAI_API_KEY"):
             provider = "openrouter"
@@ -66,7 +67,7 @@ def resolve_provider_client(cfg: dict) -> tuple[OpenAI, str, str]:
     p_info = providers_cfg.get(provider, {})
     base_url = cfg.get("llm_base_url") or p_info.get("base_url")
     env_key = p_info.get("env_key", "")
-    api_key = os.getenv(env_key) if env_key else "ollama-local"
+    api_key = groq_pool.get_active_key() if provider == "groq" else (os.getenv(env_key) if env_key else "ollama-local")
     if provider == "ollama":
         api_key = api_key or "ollama-local"
         model = os.getenv("OLLAMA_MODEL") or cfg.get("ollama_model") or p_info.get("default_model", "qwen2.5:7b")
@@ -180,6 +181,17 @@ FUNCTION_TOOLS = [
         "function": {
             "name": "look_through_camera",
             "description": "Turn on the webcam camera to look at senpai in real life to see their face, expression, outfit, or what they are holding.",
+            "parameters": {
+                "type": "object",
+                "properties": {}
+            }
+        }
+    },
+    {
+        "type": "function",
+        "function": {
+            "name": "look_at_screen",
+            "description": "Capture and visually inspect what is currently displayed on senpai's computer screen (open apps, websites, code, errors, text, or media).",
             "parameters": {
                 "type": "object",
                 "properties": {}
@@ -661,6 +673,10 @@ def execute_tool(tool_name: str, args_dict: dict) -> str:
             "close_window": "close window"
         }
         res = tools.control_media(mapping.get(act, act))
+        if act == "screenshot":
+            screen_desc = _describe_screen_with_vision()
+            if screen_desc:
+                return f"Successfully {res or act} on senpai's PC.\nVisual contents of senpai's screen: {screen_desc}"
         return f"Successfully {res or act} on senpai's PC."
     elif tool_name == "save_diary_fact":
         fact = args_dict.get("fact", "")
@@ -672,15 +688,57 @@ def execute_tool(tool_name: str, args_dict: dict) -> str:
         if camera_b64:
             return "Successfully captured a photo of senpai through the webcam camera."
         return "Could not access the webcam camera."
+    elif tool_name == "look_at_screen":
+        screen_desc = _describe_screen_with_vision()
+        if screen_desc:
+            return f"Visual contents of senpai's screen right now:\n{screen_desc}"
+        return "Could not capture the computer screen right now."
     return "Action completed."
+
+
+def _describe_screen_with_vision() -> str:
+    """Capture the primary screen and summarize its visible contents via Groq vision."""
+    screen_b64 = tools.capture_screen_base64()
+    if not screen_b64:
+        return ""
+    try:
+        resp = groq_pool.call_with_rotation(
+            lambda gc: gc.chat.completions.create(
+                model="qwen/qwen3.8-27b",
+                messages=[
+                    {
+                        "role": "user",
+                        "content": [
+                            {
+                                "type": "text",
+                                "text": (
+                                    "Describe clearly and concisely what is currently on this computer screen: "
+                                    "active application/website, visible text, code, error messages, media, or UI."
+                                ),
+                            },
+                            {
+                                "type": "image_url",
+                                "image_url": {"url": f"data:image/jpeg;base64,{screen_b64}"},
+                            },
+                        ],
+                    }
+                ],
+                max_tokens=320,
+            )
+        )
+        return (resp.choices[0].message.content or "").strip()
+    except Exception as e:
+        print(f"[llm] screen vision error: {e}")
+        return ""
 
 
 def check(cfg):
     provider = (os.getenv("LLM_PROVIDER") or cfg.get("llm_provider") or "").strip().lower()
     if provider == "ollama":
         return
+    from riko import groq_pool
     has_openai = bool(os.getenv("OPENAI_API_KEY"))
-    has_groq = bool(os.getenv("GROQ_API_KEY"))
+    has_groq = groq_pool.has_groq_key()
     has_openrouter = bool(os.getenv("OPENROUTER_API_KEY"))
     has_alibaba = bool(os.getenv("DASHSCOPE_API_KEY"))
     if not (has_openai or has_groq or has_openrouter or has_alibaba):
@@ -726,7 +784,8 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
     if save_to_history:
         history.append({"role": "user", "content": user_text})
 
-    groq_key = os.getenv("GROQ_API_KEY")
+    from riko import groq_pool
+    groq_key = groq_pool.get_active_key()
     openai_key = os.getenv("OPENAI_API_KEY")
 
     # ── TIER 1: FAST PRE-MATCH (0ms delay for common direct commands) ──
@@ -842,11 +901,11 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
         if locomotion_res:
             locomotion_context = f"\n[System Event: You just {locomotion_res}! Playfully confirm in 1 short sassy sentence while performing this movement!]"
 
-    # Camera Vision request (webcam or direct image attachment)
-    camera_b64 = image_b64
+    # Camera Vision request (webcam 2-frame motion burst or direct image attachment)
+    camera_b64 = [image_b64] if image_b64 else []
     if not camera_b64 and not mem_action and not media_action and not music_vibe and not app_opened and not game_result and not avatar_context and not voice_context and not sentry_context and not workout_context and not face_context and not voice_enroll_context and not alarm_context and not google_context and not cowatch_context and not locomotion_context and tools.should_capture_camera(user_text):
-        print("[action] Checking camera...")
-        camera_b64 = tools.capture_camera_base64()
+        print("[action] Checking camera (2-frame burst)...")
+        camera_b64 = tools.capture_camera_burst_base64(count=2, gap=0.5)
 
     # Screen Vision request (desktop)
     screen_b64 = None
@@ -874,12 +933,14 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
     except Exception:
         pass
 
+    desktop_ctx = tools.get_desktop_awareness_context()
     effective_system_prompt = (
         cfg["system_prompt"]
         + stage_prompt
         + memory.get_memory_context()
         + evidence_ctx
         + memory.get_visual_context_prompt()
+        + (f"\n{desktop_ctx}" if desktop_ctx else "")
     )
 
     # Step-chunked window for prefix-cache stability
@@ -944,14 +1005,18 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                 raise e
 
     if use_groq:
-        groq_client = OpenAI(api_key=groq_key, base_url="https://api.groq.com/openai/v1")
+        from riko import groq_pool
 
         if camera_b64 or screen_b64:
-            img_b64 = camera_b64 or screen_b64
+            img_list = camera_b64 if camera_b64 else [screen_b64]
             context_instruction = (
-                "[Here is a live photo captured from senpai's webcam camera. Senpai wants you to look at them! React to senpai (their face, hair, expressions, clothes, what they are holding, or room) in your snarky, cute anime persona! Keep it short 1-3 sentences.]"
-                if camera_b64
-                else "[Here is a screenshot of senpai's computer screen. React to what you see on the screen in your snarky persona! Keep it short 1-3 sentences.]"
+                "[Here are 2 sequential webcam frames (~0.5s apart) showing live motion. React to Utkarsh (face, expression, posture, movement, or objects) in your snarky, cute anime persona! Respond naturally in 3-5 lively sentences.]"
+                if camera_b64 and len(img_list) > 1
+                else (
+                    "[Here is a live photo captured from Utkarsh's webcam camera. React to Utkarsh (face, hair, expressions, clothes, what they are holding, or room) in your snarky, cute anime persona! Respond naturally in 3-5 lively sentences.]"
+                    if camera_b64
+                    else "[Here is a screenshot of Utkarsh's computer screen. React to what you see on the screen in your snarky persona! Respond naturally in 3-5 lively sentences.]"
+                )
             )
             vision_messages = [{"role": "system", "content": effective_system_prompt}]
             # Ground the visual observation in recent conversation history so Riko remembers context
@@ -962,22 +1027,18 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                     if isinstance(c, str):
                         vision_messages.append({"role": m.get("role", "user"), "content": c})
 
-            vision_messages.append({
-                "role": "user",
-                "content": [
-                    {
-                        "type": "text",
-                        "text": f"{user_text}\n\n{context_instruction}"
-                    },
-                    {
-                        "type": "image_url",
-                        "image_url": {"url": f"data:image/jpeg;base64,{img_b64}"}
-                    }
-                ]
-            })
-            chat_completion = groq_client.chat.completions.create(
-                model="qwen/qwen3.8-27b",
-                messages=vision_messages,
+            vision_content = [{"type": "text", "text": f"{user_text}\n\n{context_instruction}"}]
+            for frame_b64 in img_list:
+                vision_content.append({
+                    "type": "image_url",
+                    "image_url": {"url": f"data:image/jpeg;base64,{frame_b64}"}
+                })
+            vision_messages.append({"role": "user", "content": vision_content})
+            chat_completion = groq_pool.call_with_rotation(
+                lambda gc: gc.chat.completions.create(
+                    model="qwen/qwen3.8-27b",
+                    messages=vision_messages,
+                )
             )
             answer = chat_completion.choices[0].message.content
         elif fast_action_taken:
@@ -991,24 +1052,28 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
 
             model_name = os.getenv("GROQ_MODEL", cfg.get("groq_model", "openai/gpt-oss-120b"))
             try:
-                chat_completion = groq_client.chat.completions.create(
-                    model=model_name,
-                    messages=messages,
-                    tools=FUNCTION_TOOLS,
-                    tool_choice="auto",
-                    max_tokens=450,
-                    presence_penalty=0.40,
-                    frequency_penalty=0.55
+                chat_completion = groq_pool.call_with_rotation(
+                    lambda gc: gc.chat.completions.create(
+                        model=model_name,
+                        messages=messages,
+                        tools=FUNCTION_TOOLS,
+                        tool_choice="auto",
+                        max_tokens=650,
+                        presence_penalty=0.40,
+                        frequency_penalty=0.55
+                    )
                 )
                 msg = chat_completion.choices[0].message
                 answer = msg.content or "Done!"
             except Exception as e:
-                chat_completion = groq_client.chat.completions.create(
-                    model=model_name,
-                    messages=messages,
-                    max_tokens=450,
-                    presence_penalty=0.40,
-                    frequency_penalty=0.55
+                chat_completion = groq_pool.call_with_rotation(
+                    lambda gc: gc.chat.completions.create(
+                        model=model_name,
+                        messages=messages,
+                        max_tokens=650,
+                        presence_penalty=0.40,
+                        frequency_penalty=0.55
+                    )
                 )
                 answer = chat_completion.choices[0].message.content
         else:
@@ -1019,25 +1084,29 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
             model_name = os.getenv("GROQ_MODEL", cfg.get("groq_model", "openai/gpt-oss-120b"))
             
             try:
-                chat_completion = groq_client.chat.completions.create(
-                    model=model_name,
-                    messages=messages,
-                    max_tokens=450,
-                    presence_penalty=0.35,
-                    frequency_penalty=0.25,
-                    tools=FUNCTION_TOOLS,
-                    tool_choice="auto",
+                chat_completion = groq_pool.call_with_rotation(
+                    lambda gc: gc.chat.completions.create(
+                        model=model_name,
+                        messages=messages,
+                        max_tokens=650,
+                        presence_penalty=0.35,
+                        frequency_penalty=0.25,
+                        tools=FUNCTION_TOOLS,
+                        tool_choice="auto",
+                    )
                 )
                 msg = chat_completion.choices[0].message
             except Exception as e:
                 # Fallback if tool formatting error occurred
                 print(f"[llm fallback note] {e}")
-                chat_completion = groq_client.chat.completions.create(
-                    model=model_name,
-                    messages=messages,
-                    max_tokens=450,
-                    presence_penalty=0.40,
-                    frequency_penalty=0.55
+                chat_completion = groq_pool.call_with_rotation(
+                    lambda gc: gc.chat.completions.create(
+                        model=model_name,
+                        messages=messages,
+                        max_tokens=650,
+                        presence_penalty=0.40,
+                        frequency_penalty=0.55
+                    )
                 )
                 msg = chat_completion.choices[0].message
 
@@ -1052,13 +1121,15 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
                         "content": tool_output
                     })
                 # Second quick roundtrip to generate spoken answer from tool output
-                chat_completion_2 = groq_client.chat.completions.create(
-                    model=model_name,
-                    messages=messages,
-                    tools=FUNCTION_TOOLS,
-                    max_tokens=450,
-                    presence_penalty=0.40,
-                    frequency_penalty=0.55
+                chat_completion_2 = groq_pool.call_with_rotation(
+                    lambda gc: gc.chat.completions.create(
+                        model=model_name,
+                        messages=messages,
+                        tools=FUNCTION_TOOLS,
+                        max_tokens=650,
+                        presence_penalty=0.40,
+                        frequency_penalty=0.55
+                    )
                 )
                 answer = chat_completion_2.choices[0].message.content
             else:
@@ -1102,8 +1173,9 @@ def reply(user_text, cfg, image_b64=None, audio_bytes=None, save_to_history=True
 
 def reply_stream(user_text: str, cfg: dict, audio_bytes: bytes = None):
     """Streaming variant of reply: yields token deltas as they arrive from the LLM."""
+    from riko import groq_pool
     openai_key = os.getenv("OPENAI_API_KEY")
-    groq_key = os.getenv("GROQ_API_KEY")
+    groq_key = groq_pool.get_active_key()
     if not openai_key and not groq_key:
         sys.exit("[setup] No API key found. Add OPENAI_API_KEY or GROQ_API_KEY to your .env file.")
 
@@ -1154,7 +1226,13 @@ def reply_stream(user_text: str, cfg: dict, audio_bytes: bytes = None):
     extra_info = mem_context or media_context or music_context or app_context or game_context
     fast_action_taken = bool(extra_info)
 
-    effective_system_prompt = cfg["system_prompt"] + memory.get_memory_context() + memory.get_visual_context_prompt()
+    desktop_ctx = tools.get_desktop_awareness_context()
+    effective_system_prompt = (
+        cfg["system_prompt"]
+        + memory.get_memory_context()
+        + memory.get_visual_context_prompt()
+        + (f"\n{desktop_ctx}" if desktop_ctx else "")
+    )
     context_window = history[-MAX_HISTORY_TURNS:] if len(history) > MAX_HISTORY_TURNS else history
     formatted_window = [m.copy() for m in context_window]
     if fast_action_taken and extra_info:
@@ -1163,14 +1241,23 @@ def reply_stream(user_text: str, cfg: dict, audio_bytes: bytes = None):
     messages = [{"role": "system", "content": effective_system_prompt}] + formatted_window
 
     use_groq = bool(groq_key and (not openai_key or cfg.get("llm_provider") == "groq"))
-    client = OpenAI(api_key=groq_key, base_url="https://api.groq.com/openai/v1") if use_groq else OpenAI(api_key=openai_key)
     model_name = os.getenv("GROQ_MODEL", cfg.get("groq_model", "openai/gpt-oss-120b")) if use_groq else cfg["model"]
 
-    stream = client.chat.completions.create(
-        model=model_name,
-        messages=messages,
-        stream=True,
-    )
+    if use_groq:
+        stream = groq_pool.call_with_rotation(
+            lambda gc: gc.chat.completions.create(
+                model=model_name,
+                messages=messages,
+                stream=True,
+            )
+        )
+    else:
+        client = OpenAI(api_key=openai_key)
+        stream = client.chat.completions.create(
+            model=model_name,
+            messages=messages,
+            stream=True,
+        )
 
     accumulated = []
     for chunk in stream:

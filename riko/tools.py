@@ -4,6 +4,7 @@ import datetime
 import io
 import re
 import subprocess
+import sys
 import urllib.parse
 import urllib.request
 from typing import Optional
@@ -431,10 +432,19 @@ def should_capture_screen(text: str) -> bool:
     t = text.lower()
     triggers = [
         "look at my screen",
+        "look at the screen",
         "see my screen",
+        "see the screen",
         "what is on my screen",
         "what's on my screen",
+        "what is on screen",
+        "what's on screen",
+        "on my screen",
+        "on the screen",
         "check my screen",
+        "read my screen",
+        "read the screen",
+        "screen right now",
         "look at this",
         "check this out",
         "check this code",
@@ -446,38 +456,62 @@ def should_capture_screen(text: str) -> bool:
     return any(trig in t for trig in triggers)
 
 
+def _encode_frame_b64(frame, max_width: int = 640) -> str:
+    """Encode an OpenCV BGR frame as a resized base64 JPEG string."""
+    import cv2
+    rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+    img = Image.fromarray(rgb_frame)
+    if img.width > max_width:
+        ratio = max_width / float(img.width)
+        img = img.resize((max_width, int(float(img.height) * ratio)), Image.Resampling.LANCZOS)
+    buffer = io.BytesIO()
+    img.save(buffer, format="JPEG", quality=80)
+    return base64.b64encode(buffer.getvalue()).decode("utf-8")
+
+
 def capture_camera_base64(max_width: int = 640) -> Optional[str]:
     """Captures a live frame from the webcam and returns a base64 JPEG string."""
+    frames = capture_camera_burst_base64(max_width=max_width, count=1)
+    return frames[0] if frames else None
+
+
+def capture_camera_burst_base64(max_width: int = 640, count: int = 2, gap: float = 0.5) -> list[str]:
+    """Captures 1 or more webcam frames (with optional delay) so the VLM can see motion."""
     try:
         import cv2
-        frame = None
-        try:
-            from riko import vision_observer
-            frame = vision_observer.get_latest_frame()
-        except Exception:
-            pass
+        import time as _time
+        from riko import vision_observer
 
-        if frame is None:
+        captured = []
+        if vision_observer.is_active():
+            for idx in range(max(1, count)):
+                f = vision_observer.get_latest_frame()
+                if f is not None:
+                    captured.append(f)
+                if idx + 1 < count:
+                    _time.sleep(gap)
+        if not captured:
             cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
             if not cap.isOpened():
                 cap = cv2.VideoCapture(0)
-
             if not cap.isOpened():
                 print("[camera] No webcam detected.")
-                return None
-
-            # Warm up 2 frames for auto-exposure adjustment
-            cap.read()
-            success, frame = cap.read()
+                return []
+            cap.read()  # warm up auto-exposure
+            for idx in range(max(1, count)):
+                ok, f = cap.read()
+                if ok and f is not None:
+                    captured.append(f)
+                if idx + 1 < count:
+                    _time.sleep(gap)
             cap.release()
 
-            if not success or frame is None:
-                return None
+        if not captured:
+            return []
 
-        # Check facial recognition
         try:
             from riko import face_id
-            person_status = face_id.identify_person_in_frame(frame)
+            person_status = face_id.identify_person_in_frame(captured[-1])
             if "senpai_recognized" in person_status:
                 print(f"[face_id] Recognition match: Utkarsh Senpai confirmed! ({person_status})")
             elif "stranger" in person_status:
@@ -485,20 +519,10 @@ def capture_camera_base64(max_width: int = 640) -> Optional[str]:
         except Exception as e:
             print(f"[face_id check note] {e}")
 
-        rgb_frame = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        img = Image.fromarray(rgb_frame)
-
-        if img.width > max_width:
-            ratio = max_width / float(img.width)
-            new_height = int(float(img.height) * ratio)
-            img = img.resize((max_width, new_height), Image.Resampling.LANCZOS)
-
-        buffer = io.BytesIO()
-        img.save(buffer, format="JPEG", quality=80)
-        return base64.b64encode(buffer.getvalue()).decode("utf-8")
+        return [_encode_frame_b64(f, max_width=max_width) for f in captured]
     except Exception as e:
         print(f"[tools] camera capture note: {e}")
-        return None
+        return []
 
 
 def should_capture_camera(text: str) -> bool:
@@ -591,48 +615,9 @@ def detect_avatar_switch(text: str) -> Optional[str]:
     return target
 
 
-VOICE_PRESETS = {
-    "riko": ("5b05bc2a296046b3ac67577cb787dddc", "Riko (Energetic & Sassy)"),
-    "tsundere": ("5b05bc2a296046b3ac67577cb787dddc", "Riko (Energetic & Sassy)"),
-    "furina": ("bd08be872bc440918674af072944ba12", "Furina"),
-    "hu tao": ("2879aac2931e450f8159d2f65cd918f4", "Hu Tao"),
-    "sweet": ("d8f3b4c1199f4568a767ec54112d2b17", "Sweet Anime Girl"),
-    "egirl": ("98655a12fa944e26b274c535e5e03842", "E-Girl"),
-}
-
-
 def detect_voice_switch(text: str, cfg: dict) -> Optional[str]:
-    """Detects requests to switch Riko's voice model on the fly."""
-    t = text.lower().strip()
-    if not any(k in t for k in ["voice", "sound like", "speak like"]):
-        return None
-    if not any(w in t for w in ["change", "switch", "swap", "set", "use"]):
-        return None
-
-    matched_name = None
-    for name in VOICE_PRESETS:
-        if name in t:
-            matched_name = name
-            break
-
-    if not matched_name:
-        return None
-
-    vid, title = VOICE_PRESETS[matched_name]
-    cfg["fish"]["voice_id"] = vid
-
-    # Update character_config.yaml in place
-    try:
-        from riko.config import ROOT
-        cfg_file = ROOT / "character_config.yaml"
-        if cfg_file.exists():
-            content = cfg_file.read_text(encoding="utf-8")
-            updated = re.sub(r"(\s*voice_id:\s*)[a-zA-Z0-9_\-]+", rf"\g<1>{vid}", content)
-            cfg_file.write_text(updated, encoding="utf-8")
-    except Exception as e:
-        print(f"[tools] failed to persist voice change: {e}")
-
-    return f"switched voice to {title}"
+    """Legacy voice-switch hook (Fish Audio removed; GPT-SoVITS uses character_config.yaml)."""
+    return None
 
 
 def detect_sentry_command(text: str, cfg: dict) -> Optional[str]:
@@ -833,6 +818,84 @@ def detect_cowatch_command(text: str, cfg: dict) -> Optional[str]:
     return None
 
 
+def get_active_desktop_windows(max_items: int = 8) -> dict:
+    """Return active foreground window rect/title and visible desktop window titles (Windows Win32, 0 GPU)."""
+    result = {"foreground": None, "windows": []}
+    if sys.platform != "win32":
+        return result
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        skip_titles = {
+            "miso 3d companion", "program manager", "windows input experience",
+            "microsoft text input application", "settings", "nvidia geforce overlay",
+        }
+
+        def _get_title(hwnd):
+            length = user32.GetWindowTextLengthW(hwnd)
+            if length <= 0:
+                return ""
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(hwnd, buf, length + 1)
+            return buf.value.strip()
+
+        def _get_rect(hwnd):
+            rect = wintypes.RECT()
+            if user32.GetWindowRect(hwnd, ctypes.byref(rect)):
+                return [rect.left, rect.top, rect.right, rect.bottom]
+            return None
+
+        fg = user32.GetForegroundWindow()
+        if fg:
+            fg_title = _get_title(fg)
+            fg_rect = _get_rect(fg)
+            if fg_title and fg_title.lower() not in skip_titles and fg_rect:
+                w = fg_rect[2] - fg_rect[0]
+                h = fg_rect[3] - fg_rect[1]
+                if w > 120 and h > 80:
+                    result["foreground"] = {"title": fg_title[:120], "rect": fg_rect}
+
+        titles = []
+        seen = set()
+        WNDENUMPROC = ctypes.WINFUNCTYPE(ctypes.c_bool, wintypes.HWND, wintypes.LPARAM)
+
+        def _enum_cb(hwnd, _lparam):
+            if not user32.IsWindowVisible(hwnd) or user32.IsIconic(hwnd):
+                return True
+            t = _get_title(hwnd)
+            if not t or t.lower() in skip_titles or t in seen:
+                return True
+            rect = _get_rect(hwnd)
+            if rect and (rect[2] - rect[0]) > 150 and (rect[3] - rect[1]) > 100:
+                seen.add(t)
+                titles.append(t[:100])
+            return len(titles) < max_items
+
+        user32.EnumWindows(WNDENUMPROC(_enum_cb), 0)
+        result["windows"] = titles[:max_items]
+    except Exception:
+        pass
+    return result
+
+
+def get_desktop_awareness_context() -> str:
+    """Compact 1-line summary of open windows/browser tabs for witty companion banter."""
+    info = get_active_desktop_windows(max_items=6)
+    fg = info.get("foreground")
+    wins = info.get("windows") or []
+    parts = []
+    if fg and fg.get("title"):
+        parts.append(f"Active='{fg['title']}'")
+    others = [w for w in wins if not fg or w != fg.get("title")][:4]
+    if others:
+        parts.append("Open=" + ", ".join(f"'{w}'" for w in others))
+    if not parts:
+        return ""
+    return "[Desktop Windows: " + " | ".join(parts) + "]"
+
+
 def detect_locomotion_command(text: str) -> Optional[str]:
     """Detects commands to change Riko's locomotion or movement (walk, sit, stand, dance, stretch, spin)."""
     t = text.lower().strip()
@@ -868,8 +931,17 @@ def detect_locomotion_command(text: str) -> Optional[str]:
         viewer.trigger_action("walk")
         return "started walking and pacing across senpai's desktop"
 
+    # Sit / Perch on active window edge or return to taskbar
+    if re.search(r"\b(sit on (?:this|the|my)?\s*window|perch on (?:this|the|my)?\s*window|sit on (?:my|the)?\s*browser|perch on top|sit on top)\b", t):
+        viewer.trigger_action("perch_window")
+        return "hopped up and perched on top of senpai's active window"
+
+    if re.search(r"\b(get down|back to taskbar|sit on (?:my\s+)?taskbar)\b", t):
+        viewer.trigger_action("perch_taskbar")
+        return "hopped back down to senpai's taskbar"
+
     # Sit down
-    if re.search(r"\b(sit down|take a seat|sit on my taskbar|sit)\b", t):
+    if re.search(r"\b(sit down|take a seat|sit)\b", t):
         viewer.trigger_action("sit")
         return "sat down comfortably right above senpai's taskbar"
 

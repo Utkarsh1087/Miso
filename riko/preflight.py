@@ -21,6 +21,41 @@ def _logs_dir() -> Path:
     return d
 
 
+def kill_stale_instance(name: str = "miso"):
+    """Terminates any leftover previous instance PID and cleans stale generated audio files."""
+    inst_path = _logs_dir() / "instance.json"
+    if inst_path.exists():
+        try:
+            data = json.loads(inst_path.read_text(encoding="utf-8"))
+            prev = data.get(name, {})
+            pid = prev.get("pid")
+            if isinstance(pid, int) and pid > 0 and pid != os.getpid():
+                if sys.platform == "win32":
+                    subprocess.run(
+                        ["taskkill", "/pid", str(pid), "/T", "/F"],
+                        stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL,
+                        timeout=5,
+                    )
+                else:
+                    import signal
+                    try:
+                        os.kill(pid, signal.SIGTERM)
+                    except ProcessLookupError:
+                        pass
+        except Exception:
+            pass
+
+    audio_dir = ROOT / "client" / "audio"
+    if audio_dir.is_dir():
+        for pattern in ("chunk_*.wav", "stream_*.wav", "output.wav", "warmup.wav"):
+            for wav in audio_dir.glob(pattern):
+                try:
+                    wav.unlink()
+                except Exception:
+                    pass
+
+
 def record_instance_pid(name: str = "miso"):
     """Writes current PID + executable to logs/instance.json for safe shutdown."""
     inst_path = _logs_dir() / "instance.json"
@@ -82,19 +117,20 @@ def run_preflight(cfg: dict[str, Any] | None = None) -> dict[str, Any]:
     checks.append({"name": "vrm_avatar", "ok": vrm_ok, "detail": vrm_rel})
 
     # 2. LLM key / provider check
+    from riko import groq_pool
     provider = (os.getenv("LLM_PROVIDER") or cfg.get("llm_provider") or "").strip().lower()
     has_llm = (
         provider == "ollama"
-        or bool(os.getenv("GROQ_API_KEY"))
+        or groq_pool.has_groq_key()
         or bool(os.getenv("OPENAI_API_KEY"))
         or bool(os.getenv("OPENROUTER_API_KEY"))
         or bool(os.getenv("DASHSCOPE_API_KEY"))
     )
     checks.append({"name": "llm_provider", "ok": has_llm, "detail": provider or "auto (groq/openai)"})
 
-    # 3. TTS check
-    tts_mode = cfg.get("tts", "fish")
-    tts_ok = (tts_mode == "sovits") or bool(os.getenv("FISH_API_KEY"))
+    # 3. TTS check (GPT-SoVITS)
+    tts_mode = cfg.get("tts", "sovits")
+    tts_ok = (tts_mode == "sovits")
     checks.append({"name": "tts_engine", "ok": tts_ok, "detail": tts_mode})
 
     # 4. Ports 8080 (HTTP) & 8081 (WebSocket)

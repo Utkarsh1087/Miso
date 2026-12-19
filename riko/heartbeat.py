@@ -67,6 +67,21 @@ def is_busy() -> bool:
         return _is_busy
 
 
+def choose_spontaneous_behavior(mood: str, proactive_vision: bool = True) -> str:
+    """Organically chooses 'silence', 'screen', or 'hobby' using mood + randomized weights (no fixed %)."""
+    silence_w = random.uniform(0.15, 0.55)
+    screen_w = random.uniform(0.15, 0.65) if proactive_vision else 0.0
+    hobby_w = random.uniform(0.15, 0.50)
+
+    if mood in ("curious", "playful"):
+        screen_w *= random.uniform(1.1, 1.6)
+        hobby_w *= random.uniform(1.0, 1.4)
+    elif mood in ("sleepy", "chill"):
+        silence_w *= random.uniform(1.2, 1.7)
+
+    return random.choices(["silence", "screen", "hobby"], weights=[silence_w, screen_w, hobby_w], k=1)[0]
+
+
 def start(cfg):
     """Starts the background proactive check-in thread."""
     global _is_running
@@ -78,11 +93,8 @@ def start(cfg):
 
     def loop():
         global _current_mood
+        next_interval = max(35, base_interval * random.uniform(0.55, 1.65))
         while True:
-            # Check every 10 seconds with natural +/- 25% timing jitter
-            jitter = random.uniform(0.75, 1.25)
-            active_interval = max(45, base_interval * jitter)
-
             time.sleep(10)
             now = time.time()
             with _lock:
@@ -95,12 +107,9 @@ def start(cfg):
             except Exception:
                 pass
 
-            if idle_time >= active_interval:
-                # Avoid interrupting in the middle of the night (2 AM to 7 AM)
+            if idle_time >= next_interval:
                 hour = datetime.datetime.now().hour
-                if 2 <= hour < 7:
-                    mark_interaction()
-                    continue
+                next_interval = max(35, base_interval * random.uniform(0.55, 1.65))
 
                 # Don't speak while Riko or senpai is in an active turn, or audio is playing
                 if is_busy() or viewer.is_playing():
@@ -109,20 +118,16 @@ def start(cfg):
 
                 # Drift mood naturally based on time of day and personality
                 if hour >= 23 or hour < 6:
-                    _current_mood = "sleepy" if random.random() < 0.7 else "chill"
+                    _current_mood = "sleepy" if random.random() < 0.65 else "caring"
                 else:
                     possible_moods = ["chill", "playful", "curious", "caring"]
                     _current_mood = random.choice(possible_moods)
 
                 mark_interaction()
 
-                # Roll for behavior:
-                # 40% Chance: Comfortable Shared Silence (Real companion doesn't nag; enjoys peaceful presence)
-                # 35% Chance: Spontaneous Screen Observation (Looks at your code/screen and comments)
-                # 25% Chance: Conversational Nudge / Gentle Check-in
-                roll = random.random()
+                behavior = choose_spontaneous_behavior(_current_mood, bool(cfg.get("proactive_vision", True)))
 
-                if roll < 0.40:
+                if behavior == "silence":
                     # Peaceful silence: no spoken audio interruption
                     print(f"[heartbeat] Senpai working quietly. Miso staying in comfortable silence (mood: {_current_mood}).")
                     continue
@@ -130,8 +135,7 @@ def start(cfg):
                 from riko import tools
 
                 try:
-                    use_screen_vision = cfg.get("proactive_vision", True) and (roll < 0.75)
-                    screen_b64 = tools.capture_screen_base64() if use_screen_vision else None
+                    screen_b64 = tools.capture_screen_base64() if behavior == "screen" else None
 
                     mood_desc = MOOD_PROFILES.get(_current_mood, "Casual and natural.")
 

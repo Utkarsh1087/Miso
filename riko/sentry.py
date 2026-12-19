@@ -141,7 +141,7 @@ def _analyze_and_alert(image_b64: str, cfg: dict, person_status: str = ""):
         import os
         from openai import OpenAI
 
-        groq_key = os.getenv("GROQ_API_KEY")
+        from riko import groq_pool
         openai_key = os.getenv("OPENAI_API_KEY")
 
         if "senpai_recognized" in person_status:
@@ -163,19 +163,20 @@ def _analyze_and_alert(image_b64: str, cfg: dict, person_status: str = ""):
             )
 
         reply_text = ""
-        if groq_key:
-            client = OpenAI(api_key=groq_key, base_url="https://api.groq.com/openai/v1")
-            res = client.chat.completions.create(
-                model="qwen/qwen3.8-27b",
-                messages=[{
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": prompt},
-                        {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}}
-                    ]
-                }],
-                max_tokens=80,
-                temperature=0.7
+        if groq_pool.has_groq_key():
+            res = groq_pool.call_with_rotation(
+                lambda client: client.chat.completions.create(
+                    model="qwen/qwen3.8-27b",
+                    messages=[{
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": prompt},
+                            {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{image_b64}"}}
+                        ]
+                    }],
+                    max_tokens=80,
+                    temperature=0.7
+                )
             )
             reply_text = res.choices[0].message.content.strip()
         elif openai_key:

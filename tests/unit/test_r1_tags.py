@@ -242,13 +242,12 @@ class TestR1Tags(unittest.TestCase):
         parsed = tags.parse_reply_tags(ans)
         self.assertGreaterEqual(len(parsed.clean_text), 4)
 
-    def test_config_and_memory_prompts_and_fish_preserved(self):
+    def test_config_and_memory_prompts_preserved(self):
         cfg = yaml.safe_load((ROOT / "character_config.yaml").read_text(encoding="utf-8"))
         self.assertIn("[emotion:intensity]", cfg["system_prompt"])
         self.assertIn("[gesture]", cfg["system_prompt"])
-        self.assertEqual(cfg["fish"]["voice_id"], "5b05bc2a296046b3ac67577cb787dddc")
-        self.assertEqual(cfg["fish"]["model"], "s2.1-pro")
-        self.assertIn(float(cfg["fish"]["speed"]), (1.0, 0.88))
+        self.assertEqual(cfg["tts"], "sovits")
+        self.assertIn("ref_audio_path", cfg["sovits"])
 
         with patch.object(memory, "load_profile", return_value={"facts": [], "affection": 20}):
             ctx = memory.get_memory_context()

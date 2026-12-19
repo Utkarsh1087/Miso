@@ -186,15 +186,6 @@
       <input type="password" id="groqKey" placeholder="gsk_..." autocomplete="off" />
     </div>
 
-    <!-- Fish Audio API Key -->
-    <div class="field-group">
-      <div class="field-header">
-        <label for="fishKey">Fish Audio API Key (Anime Voice TTS)</label>
-        <span class="helper-link" id="linkFish">Get Key ↗</span>
-      </div>
-      <input type="password" id="fishKey" placeholder="Paste your Fish Audio API Key..." autocomplete="off" />
-    </div>
-
     <!-- Microphone Selection -->
     <div class="field-group">
       <label for="micSelect">Preferred Microphone</label>
@@ -221,7 +212,6 @@
 
   <script>
     const groqInput = document.getElementById('groqKey');
-    const fishInput = document.getElementById('fishKey');
     const micSelect = document.getElementById('micSelect');
     const modeSelect = document.getElementById('modeSelect');
     const btnLaunch = document.getElementById('btnLaunch');
@@ -253,7 +243,6 @@
       window.electronAPI.loadSettings().then(cfg => {
         if (!cfg) return;
         if (cfg.GROQ_API_KEY) groqInput.value = cfg.GROQ_API_KEY;
-        if (cfg.FISH_API_KEY) fishInput.value = cfg.FISH_API_KEY;
         if (cfg.mic) micSelect.value = cfg.mic;
         if (cfg.mode) modeSelect.value = cfg.mode;
       });
@@ -262,11 +251,6 @@
     document.getElementById('linkGroq').onclick = () => {
       if (window.electronAPI && window.electronAPI.openExternal) {
         window.electronAPI.openExternal('https://console.groq.com/keys');
-      }
-    };
-    document.getElementById('linkFish').onclick = () => {
-      if (window.electronAPI && window.electronAPI.openExternal) {
-        window.electronAPI.openExternal('https://fish.audio/app/api-keys/');
       }
     };
 
@@ -278,16 +262,10 @@
 
     btnLaunch.onclick = async () => {
       const groqKey = groqInput.value.trim();
-      const fishKey = fishInput.value.trim();
 
       if (!groqKey) {
         statusMsg.className = 'status-msg error';
         statusMsg.textContent = 'Please enter your Groq API Key!';
-        return;
-      }
-      if (!fishKey) {
-        statusMsg.className = 'status-msg error';
-        statusMsg.textContent = 'Please enter your Fish Audio API Key!';
         return;
       }
 
@@ -297,7 +275,6 @@
       if (window.electronAPI && window.electronAPI.saveSettingsAndLaunch) {
         const res = await window.electronAPI.saveSettingsAndLaunch({
           GROQ_API_KEY: groqKey,
-          FISH_API_KEY: fishKey,
           mic: micSelect.value,
           mode: modeSelect.value
         });

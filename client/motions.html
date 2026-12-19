@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Miso Motion & VFX Tester</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #10111a; color: #f1f5f9; font-family: system-ui, -apple-system, sans-serif; }
+    h1 { margin: 0 0 6px; font-size: 22px; }
+    p.sub { margin: 0 0 18px; color: #94a3b8; font-size: 13px; }
+    h2 { margin: 22px 0 10px; font-size: 15px; color: #c4b5fd; text-transform: uppercase; letter-spacing: 0.06em; }
+    .grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      background: #1e2233; color: #e2e8f0; border: 1px solid #334155; border-radius: 8px;
+      padding: 8px 13px; font-size: 13px; cursor: pointer; transition: 0.15s;
+    }
+    button:hover { background: #3b2f63; border-color: #a78bfa; }
+    button.active { background: #6d28d9; border-color: #c4b5fd; color: #fff; }
+    .bar { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; padding: 10px 14px; background: #171926; border-radius: 10px; border: 1px solid #282c42; }
+    select, .status { font-size: 13px; color: #cbd5e1; }
+    select { background: #0f172a; color: #fff; border: 1px solid #475569; border-radius: 6px; padding: 5px 8px; }
+  </style>
+</head>
+<body>
+  <h1>Miso Motion, Gesture & 3D VFX Tester</h1>
+  <p class="sub">Click any button below while Miso Companion is open to trigger it directly on your desktop pet (no voice/LLM needed).</p>
+
+  <div class="bar">
+    <label>Emotion Intensity:
+      <select id="intensity">
+        <option value="1">1 (Mild)</option>
+        <option value="2">2 (Clear)</option>
+        <option value="3" selected>3 (Vivid)</option>
+        <option value="4">4 (Dramatic + Burst)</option>
+      </select>
+    </label>
+    <button onclick="runAutoTour()">▶ Play All Sequentially</button>
+    <button onclick="stopAutoTour()">■ Stop Tour</button>
+    <span class="status" id="status">Ready</span>
+  </div>
+
+  <h2>Locomotion & Procedural Actions</h2>
+  <div class="grid" id="locomotion"></div>
+
+  <h2>11 VRMA Signature Gestures</h2>
+  <div class="grid" id="vrma"></div>
+
+  <h2>7 VRoid / BOOTH VRMA MotionPack</h2>
+  <div class="grid" id="booth_vrma"></div>
+
+  <h2>28 Pose & Reaction Clips</h2>
+  <div class="grid" id="clips"></div>
+
+  <h2>24 Emotions + 3D three.quarks VFX</h2>
+  <div class="grid" id="emotions"></div>
+
+  <script>
+    const LOCOMOTION = ['walk', 'sit', 'dance', 'stretch', 'spin', 'idle'];
+    const VRMA = ['shrug', 'cross_arms', 'facepalm', 'head_tilt', 'point', 'wave', 'nod', 'shake_head', 'smug', 'sigh', 'think'];
+    const BOOTH_VRMA = ['show_full_body', 'greeting', 'peace_sign', 'shoot', 'spin', 'model_pose', 'squat'];
+    const CLIPS = [
+      'apology-bow', 'big-arm-heart', 'blow-a-kiss', 'shy-fidget',
+      'thinking-chin', 'shocked-recoil', 'angry-stomp', 'laugh-hold', 'sleepy-yawn',
+      'curious-lean', 'proud-hips', 'wave-both-hands', 'cat-paw', 'peace-sign',
+      'finger-gun', 'dramatic-gasp', 'face-cover-blush', 'fist-pump', 'sad-slump',
+      'excited-bounce', 'pray-thanks', 'sweat-wipe', 'peek-shy', 'attentive-lean-in',
+      'air-quotes', 'clap-happy', 'salute', 'backflip'
+    ];
+    const EMOTIONS = [
+      'admiration', 'caring', 'love', 'respect', 'confidence', 'gratitude',
+      'amusement', 'excitement', 'joy', 'desire', 'curiosity', 'optimism',
+      'fear', 'nervousness', 'confusion', 'anger', 'annoyance', 'disapproval',
+      'disgust', 'embarrassment', 'remorse', 'disappointment', 'grief', 'sadness'
+    ];
+
+    const statusEl = document.getElementById('status');
+    let tourTimer = null;
+
+    async function send(payload, btn) {
+      document.querySelectorAll('button.active').forEach(b => b.classList.remove('active'));
+      if (btn) btn.classList.add('active');
+      statusEl.textContent = 'Playing: ' + JSON.stringify(payload);
+      await fetch('/api/test_motion', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+    }
+
+    function addButtons(containerId, items, makePayload) {
+      const el = document.getElementById(containerId);
+      items.forEach(item => {
+        const b = document.createElement('button');
+        b.textContent = item;
+        b.onclick = () => send(makePayload(item), b);
+        el.appendChild(b);
+      });
+    }
+
+    addButtons('locomotion', LOCOMOTION, a => ({ action: a }));
+    addButtons('vrma', VRMA, g => ({ gesture: g }));
+    addButtons('booth_vrma', BOOTH_VRMA, v => ({ vrma_clip: v }));
+    addButtons('clips', CLIPS, c => ({ pose_clip: c }));
+    addButtons('emotions', EMOTIONS, e => ({
+      emotion: e,
+      intensity: Number(document.getElementById('intensity').value)
+    }));
+
+    function stopAutoTour() {
+      if (tourTimer) clearTimeout(tourTimer);
+      tourTimer = null;
+      statusEl.textContent = 'Tour stopped';
+    }
+
+    function runAutoTour() {
+      stopAutoTour();
+      const all = [
+        ...VRMA.map(g => ({ gesture: g })),
+        ...BOOTH_VRMA.map(v => ({ vrma_clip: v })),
+        ...CLIPS.map(c => ({ pose_clip: c })),
+        ...EMOTIONS.map(e => ({ emotion: e, intensity: 4 })),
+        ...LOCOMOTION.map(a => ({ action: a })),
+      ];
+      let i = 0;
+      function next() {
+        if (i >= all.length) {
+          statusEl.textContent = 'Tour complete!';
+          return;
+        }
+        send(all[i++]);
+        tourTimer = setTimeout(next, 2400);
+      }
+      next();
+    }
+  </script>
+</body>
+</html>

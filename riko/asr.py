@@ -6,6 +6,7 @@ asr: groq  -> Groq's online Whisper
 import io
 import os
 import re
+import time
 
 import numpy as np
 import sounddevice as sd
@@ -53,7 +54,9 @@ COMMON_HALLUCINATIONS = {
 def check(cfg):
     global _whisper
     if cfg["asr"] == "groq":
-        need_key("GROQ_API_KEY", "asr: groq")
+        from riko import groq_pool
+        if not groq_pool.has_groq_key():
+            need_key("GROQ_API_KEY", "asr: groq")
     else:
         _whisper = WhisperModel(WHISPER_MODEL, device=WHISPER_DEVICE, compute_type="int8")
 
@@ -118,6 +121,7 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
     silence_chunks = 0
     voice_frames = 0
     interrupt_frames = 0
+    last_talking_time = 0.0
     max_silence = max(12, int(silence_duration / frame_sec))
     max_total_chunks = int(max_duration / frame_sec)
 
@@ -130,7 +134,7 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
             pre_buffer.append(d.copy())
 
         flat_noise = np.concatenate(noise_samples).astype(np.float32) / 32768.0
-        ambient_rms = float(np.sqrt(np.mean(flat_noise**2)))
+        ambient_rms = min(0.018, float(np.sqrt(np.mean(flat_noise**2))))
         speech_threshold = max(vad_threshold, ambient_rms * 1.30)
 
         from riko import viewer
@@ -159,21 +163,32 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
                 is_talking = False
 
             if is_talking:
+                last_talking_time = time.monotonic()
                 if not allow_barge_in:
                     pre_buffer.clear()
+                    chunks.clear()
+                    speaking = False
+                    silence_chunks = 0
                     voice_frames = 0
                     interrupt_frames = 0
                     continue
 
-                # Barge-in: requires genuine voice formants + elevated energy over speaker bleed
-                barge_threshold = max(0.08, speech_threshold * 4.0)
+                # Barge-in: requires sustained voice formants (~160ms) + high energy well above speaker bleed
+                barge_threshold = max(0.065, speech_threshold * 4.0)
                 if vad_voice and rms > barge_threshold:
                     interrupt_frames += 1
                 else:
                     interrupt_frames = max(0, interrupt_frames - 1)
-                user_is_speaking = (interrupt_frames >= 3)
+                user_is_speaking = (interrupt_frames >= 8)
             else:
                 interrupt_frames = 0
+                if not allow_barge_in and (time.monotonic() - last_talking_time) < 0.90:
+                    pre_buffer.clear()
+                    chunks.clear()
+                    speaking = False
+                    silence_chunks = 0
+                    voice_frames = 0
+                    continue
                 if not speaking:
                     # Idle state: require 2 consecutive frames (40ms) of real voice
                     is_candidate = (vad_voice and rms > speech_threshold * 0.75) or (rms > speech_threshold * 1.6)
@@ -181,8 +196,8 @@ def record_vad(silence_duration=0.8, min_speech_duration=0.30, max_duration=10.0
                         voice_frames += 1
                     else:
                         voice_frames = max(0, voice_frames - 1)
-                        # Adaptively update ambient noise floor
-                        ambient_rms = 0.98 * ambient_rms + 0.02 * rms
+                        # Adaptively update ambient noise floor (capped so loud spikes never deafen ASR)
+                        ambient_rms = min(0.018, 0.98 * ambient_rms + 0.02 * rms)
                         speech_threshold = max(vad_threshold, ambient_rms * 1.30)
                     user_is_speaking = (voice_frames >= 2)
                 else:
@@ -245,8 +260,8 @@ def record(cfg=None, on_speech_start=None):
 
 def transcribe(wav_bytes, cfg):
     if cfg["asr"] == "groq":
+        from riko import groq_pool
         filename = "voice.ogg" if wav_bytes.startswith(b"OggS") else "you.wav"
-        groq = OpenAI(api_key=os.getenv("GROQ_API_KEY"), base_url="https://api.groq.com/openai/v1", timeout=10.0, max_retries=1)
         try:
             # Force target language decoding (defaults to 'en') to prevent language-detection drift
             asr_lang = cfg.get("asr_language", "en")
@@ -258,7 +273,11 @@ def transcribe(wav_bytes, cfg):
             if asr_lang:
                 req_kwargs["language"] = asr_lang
 
-            resp = groq.audio.transcriptions.create(**req_kwargs)
+            resp = groq_pool.call_with_rotation(
+                lambda gc: gc.audio.transcriptions.create(**req_kwargs),
+                timeout=10.0,
+                max_retries=1,
+            )
             text = resp.text
         except Exception as e:
             print(f"[asr error] {e}", flush=True)
