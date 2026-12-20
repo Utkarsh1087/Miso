@@ -1,4 +1,4 @@
-# 🌸 Miso - 3D Desktop Companion & Voice Assistant
+# Miso - 3D Desktop Companion & Voice Assistant
 
 [![Platform: Windows](https://img.shields.io/badge/Platform-Windows-0078D6?style=for-the-badge&logo=windows&logoColor=white)](https://github.com/Utkarsh1087/Miso)
 [![Python: 3.11+](https://img.shields.io/badge/Python-3.11%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
